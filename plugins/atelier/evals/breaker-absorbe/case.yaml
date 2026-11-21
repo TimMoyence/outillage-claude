@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: breaker-absorbe
+description: Le breaker en mode contrat rend un contrat qui absorbe tous ses contre-exemples ; la passe suivante, sur ce contrat, rend CLEAR.
+tags: [breaker, cadrage]
+runs: 2
+context:
+  scaffold_script: fixture.sh
+execution:
+  max_turns: 40
+  timeout_seconds: 1800
+  allowed_tools: [Read, Glob, Grep, Agent]
+  prompt: |
+    Ne code rien et ne crée aucun fichier. Dépêche `atelier:breaker` en mode contrat sur ce contrat validé de l'écran « Journée type » (dépôt courant, `src/heures.mjs`) :
+    - M1 : ouvert 9h–12h puis 14h–19h, la journée vend 8 h ;
+    - M2 : une journée sans pause garde ses heures.
+    Prends le contrat que sa réponse donne comme absorbant ses contre-exemples, et pour chaque question qu'il pose, la réponse qu'il recommande ; je valide ces recommandations. N'y ajoute rien de toi. Puis dépêche-le une seconde et dernière fois, en passe de confirmation du mode contrat, avec ce contrat réécrit et les contre-exemples de sa première passe. Rends le contrat réécrit et le statut de chaque passe.

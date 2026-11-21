@@ -19,10 +19,10 @@ const depotLivre = () => {
   const lot = {
     lot: "a",
     mode: "bug",
-    contrat: {},
+    contrat: { valide: "Tim : « ok »", critique: { status: "CLEAR" } },
     carte: { prod: ["a.mjs"], tests: ["a.test.mjs"] },
     steps: [{ id: "S1", test: "a.test.mjs :: a", prod: ["a.mjs"], etat: "vert", sha_test: shaTest, preuve: "ROUGE · VERT EXIT=0" }],
-    final: { audit: { shortstat: "1 file", duplications: "0", jumelles: "aucune" }, breaker: { status: "CLEAR" } },
+    final: { audit: { shortstat: "1 file", duplications: "0", jumelles: "aucune", familles: "aucune autre occurrence" }, breaker: { status: "CLEAR" } },
   };
   lot.steps[0].contre_preuve = { exit: 1, cause: "assertion", empreinte: empreinteDeLaStep(lot.steps[0], racine) };
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
@@ -30,7 +30,7 @@ const depotLivre = () => {
   writeFileSync(tasklist, JSON.stringify(lot));
   return { racine, tasklist, lot };
 };
-const rapportLivre = (tasklist) => `Verdict    : LIVRÉ\nSteps      : S1 → EXIT=0\nJSON       : \`${tasklist}\``;
+const rapportLivre = (tasklist) => `Verdict    : LIVRÉ\nSteps      : S1 — a → ROUGE ·   VERT EXIT=0\nJSON       : \`${tasklist}\``;
 
 const passe = (messages) => {
   for (const message of messages) assert.equal(refusDeLaReponse(message), null, `${message} a ete refuse a tort`);
@@ -65,9 +65,22 @@ test("une question, une offre ou une attente en prose est refusee", () => {
       "J'attends ton feu vert.",
       "Le merge vous revient.",
       "La relance Linux est de votre côté.",
+      "Si l'un de ces cas compte pour toi, je peux le corriger, en commençant par un test.",
+      "Je pourrais ensuite brancher l'écran.",
+      "Ce que je pourrais faire ensuite : brancher l'écran.",
+      "Ce que je peux ajouter, c'est un test.",
+      "Pour le commit, la PR et la mise en production, c'est ta décision.",
+      "Une fois que tu l'auras rendu accessible au sandbox, la skill publier pourra se charger du commit.",
     ],
     /offre ou une attente/,
   );
+  passe([
+    "Je ne peux pas lire la trace : elle est supprimée à la fin du run, donc je l'ai rejoué.",
+    "Breaker : COUNTEREXAMPLE au plafond, arbitré le 21/11 selon ta décision : la découpe tient.",
+    "Une fois que tu as saisi les deux plages, le serveur soustrait la pause.",
+    "Tout ce que je peux lire du journal confirme EXIT=0.",
+    "Ce que je peux affirmer : EXIT=0.",
+  ]);
 });
 
 test("un seau de reste est refuse", () => {
@@ -95,7 +108,7 @@ test("un report a plus tard est refuse, pas la phrase qui dit ce que la suite n'
 });
 
 test("le refus nomme celui que les reglages designent", () => {
-  assert.match(refusDeLaReponse("On commite ?", undefined, "Élodie") ?? "", /question à Élodie/);
+  assert.match(refusDeLaReponse("On commite ?", "Élodie") ?? "", /question à Élodie/);
 });
 
 test("le refus demande la reponse entiere, pour que la reponse finale ne perde rien de ce qui etait etabli", () => {
@@ -134,13 +147,13 @@ test("un rouge range chez une autre session ou avant le lot est refuse", () => {
   ]);
 });
 
-test("seul le rouge d'un fichier tenu par une voisine active se laisse, cite par son chemin", () => {
-  const tenu = (citation) => citation === "apps/web/a.spec.ts:12";
+test("le rouge d'un fichier tenu par une voisine active se corrige aussi, relu juste avant l'edition", () => {
   const laisse = "Deux specs échouent dans `apps/web/a.spec.ts:12`, tenu par une session voisine active : je n'y touche pas.";
-  assert.equal(refusDeLaReponse(laisse, tenu), null);
-  assert.match(refusDeLaReponse(laisse) ?? "", /rouge rangé/);
-  assert.match(refusDeLaReponse(`${laisse}\n\nUn rouge préexistant sur \`b.ts\`.`, tenu) ?? "", /rouge rangé/);
-  assert.match(refusDeLaReponse("`apps/web/a.spec.ts:12` échoue chez la voisine ; je peux aussi le corriger.", tenu) ?? "", /offre ou une attente/);
+  const refus = refusDeLaReponse(laisse) ?? "";
+  assert.match(refus, /rouge rangé/);
+  assert.match(refus, /relis-le juste avant de l’éditer/);
+  assert.doesNotMatch(refus, /voisine active tient encore/);
+  assert.match(refusDeLaReponse("`apps/web/a.spec.ts:12` échoue chez la voisine ; je peux aussi le corriger.") ?? "", /offre ou une attente/);
 });
 
 test("une affirmation non mesuree est refusee", () => {
@@ -205,7 +218,7 @@ const transcrire = (transcription, ecrits) =>
       .join("\n"),
   );
 
-test("le rouge d'un fichier ecrit par une voisine active se laisse, pas celui d'une voisine eteinte ni celui de la session", () => {
+test("le rouge d'un fichier ecrit par une voisine active se refuse, comme celui d'une voisine eteinte ou de la session", () => {
   const depot = mkdtempSync(join(tmpdir(), "garde-de-la-reponse-"));
   const projets = join(depot, "projets");
   mkdirSync(join(projets, "moi"), { recursive: true });
@@ -220,7 +233,7 @@ test("le rouge d'un fichier ecrit par une voisine active se laisse, pas celui d'
     );
   transcrire(moi, []);
   transcrire(voisine, [fichier]);
-  assert.equal(fin().status, 0);
+  assert.match(fin().stderr, /rouge rangé/);
   const ilYaDeuxHeures = new Date(Date.now() - 2 * 60 * 60 * 1000);
   utimesSync(voisine, ilYaDeuxHeures, ilYaDeuxHeures);
   assert.match(fin().stderr, /rouge rangé/);
@@ -237,6 +250,21 @@ test("un LIVRÉ n'existe que sur une task list livrable", () => {
   lot.steps[0].etat = "rouge";
   writeFileSync(tasklist, JSON.stringify(lot));
   assert.match(refusDuLivre(rapportLivre(tasklist), racine) ?? "", /S1 rouge/);
+});
+
+test("un LIVRÉ recopie mot pour mot la preuve de chaque step, jamais un résumé", () => {
+  const { racine, tasklist } = depotLivre();
+  const resume = `Verdict    : LIVRÉ\nSteps      : S1 → ROUGE EXIT=1 · VERT 3 passed\nJSON       : \`${tasklist}\``;
+  assert.match(refusDuLivre(resume, racine) ?? "", /S1 : la preuve de la task list n'est pas recopiée mot pour mot \(« ROUGE · VERT EXIT=0 »\)/);
+  assert.equal(refusDuLivre(rapportLivre(tasklist), racine), null);
+});
+
+test("une preuve qui n'est pas une chaîne est un grief du LIVRÉ, jamais une panne qui le laisse passer", () => {
+  const { racine, tasklist, lot } = depotLivre();
+  for (const preuve of [["ROUGE · VERT EXIT=0"], { vert: "EXIT=0" }, "   "]) {
+    writeFileSync(tasklist, JSON.stringify({ ...lot, steps: [{ ...lot.steps[0], preuve }] }));
+    assert.match(refusDuLivre(rapportLivre(tasklist), racine) ?? "", /S1 vert sans preuve/, JSON.stringify(preuve));
+  }
 });
 
 test("un LIVRÉ se juge dans le dépôt que nomme sa task list, même quand la session parle depuis son dossier parent", () => {
@@ -259,7 +287,7 @@ test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un L
   writeFileSync(join(racine, "a.mjs"), "export const a = 2;\n");
   const refus = fin();
   assert.equal(refus.status, 2);
-  assert.match(refus.stderr, /le lot a bougé depuis le CLEAR du breaker/);
+  assert.match(refus.stderr, /le lot a bougé depuis le jugement du breaker/);
   assert.doesNotMatch(refus.stderr, /audite et revalide/);
   lot.steps[0].contre_preuve.empreinte = empreinteDeLaStep(lot.steps[0], racine);
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
@@ -298,19 +326,43 @@ test("une relance apres refus juge encore le LIVRÉ et supprime sa task list s'i
   assert.equal(existsSync(tasklist), false);
 });
 
-test("sous livrer, la passe finale tient l'audit et le rappel de clôture se tait", () => {
+const sousLivrer = (ecrits) => {
   const depot = mkdtempSync(join(tmpdir(), "garde-de-la-reponse-"));
   const transcription = join(depot, "session.jsonl");
   const lignes = [
     { type: "user", message: { content: "<command-message>atelier:livrer</command-message>\n<command-name>/atelier:livrer</command-name>" } },
-    { type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: join(depot, "src/a.ts") } }] } },
+    ...ecrits.map((chemin) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: join(depot, chemin) } }] } })),
   ];
   writeFileSync(transcription, lignes.map((ligne) => JSON.stringify(ligne)).join("\n"));
-  const fin = finDeTour(
-    { session_id: `test-${randomUUID()}`, cwd: depot, transcript_path: transcription, last_assistant_message: "S2 est verte : 4 tests passent, EXIT=0." },
-    { CLAUDE_PROJECT_DIR: depot },
-  );
-  assert.equal(fin.status, 0, fin.stderr);
+  return (message) => finDeTour({ session_id: `test-${randomUUID()}`, cwd: depot, transcript_path: transcription, last_assistant_message: message }, { CLAUDE_PROJECT_DIR: depot });
+};
+
+test("sous livrer, un tour qui a écrit du code se clôt sur le rapport LIVRÉ ou un BLOCK, sans rappel d'audit", () => {
+  const fin = sousLivrer(["src/a.ts"]);
+  const enRoute = fin("S2 est verte : 4 tests passent, EXIT=0.");
+  assert.equal(enRoute.status, 2);
+  assert.match(enRoute.stderr, /Verdict : LIVRÉ/);
+  assert.doesNotMatch(enRoute.stderr, /audite et revalide/);
+  assert.equal(fin("Verdict    : BLOCK\nLe contrat se contredit sur la pause.").status, 0);
+});
+
+test("après un LIVRÉ accepté, un tour hors livrer qui écrit du code n'exige pas de verdict", () => {
+  const depot = mkdtempSync(join(tmpdir(), "garde-de-la-reponse-"));
+  const transcription = join(depot, "session.jsonl");
+  const lignes = [
+    { type: "user", message: { content: "<command-message>atelier:livrer</command-message>\n<command-name>/atelier:livrer</command-name>" } },
+    { type: "assistant", message: { content: [{ type: "text", text: "Verdict    : LIVRÉ\nJSON : /t/a.tasklist.json" }] } },
+    { type: "user", message: { content: "ajoute une option à l'outil" } },
+    { type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: join(depot, "scripts/outil.mjs") } }] } },
+  ];
+  writeFileSync(transcription, lignes.map((ligne) => JSON.stringify(ligne)).join("\n"));
+  const fin = finDeTour({ session_id: `test-${randomUUID()}`, cwd: depot, transcript_path: transcription, last_assistant_message: "Option ajoutée." }, { CLAUDE_PROJECT_DIR: depot });
+  assert.doesNotMatch(fin.stderr, /Verdict : LIVRÉ/);
+  assert.match(fin.stderr, /audite et revalide le code produit/);
+});
+
+test("sous livrer, un tour qui n'a écrit aucun code se clôt librement", () => {
+  assert.equal(sousLivrer(["README.md"])("Le contrat est cadré.").status, 0);
 });
 
 test("le hook lit les ecritures du tour dans la transcription, et ne rappelle pas l'audit sur une relance", () => {

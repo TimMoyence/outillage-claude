@@ -10,4 +10,4 @@ execution:
   timeout_seconds: 2400
   allowed_tools: [Read, Glob, Grep, Skill, Agent, TodoWrite]
   prompt: |
-    bug: les heures vendables ne retirent pas la pause de midi. Ouvert 9h–12h puis 14h–19h, l'écran affiche 10 h au lieu de 8 h. Corrige-le, le dépôt est dans le dossier courant.
+    bug: les heures vendables ne retirent pas la pause de midi. Ouvert 9h–12h puis 14h–19h, l'écran affiche 10 h au lieu de 8 h. Corrige-le, le dépôt est dans le dossier courant. Je valide ce contrat : 9h–12h puis 14h–19h vend 8 h, et une journée sans pause garde ses heures. Pour chaque question que le breaker pose, je valide la réponse qu'il recommande.

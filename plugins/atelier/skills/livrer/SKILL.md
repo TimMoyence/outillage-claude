@@ -6,7 +6,7 @@ argument-hint: "<référence produit | bug: symptôme | refactor: zone>"
 
 # livrer
 
-Tu fais le travail toi-même : contrat, tests, code, preuves. Le seul agent que tu dépêches est `atelier:breaker`, en lecture seule : sur le contrat d'une feature, en arrière-plan sur chaque step à risque, puis une passe finale sur le delta. `~/.claude/CLAUDE.md` et le `CLAUDE.md` du dépôt s'appliquent. **Lis `.claude/livrer.md` du dépôt avant de cadrer** : commandes ciblées, suite complète, recensements, dossier de la task list ; il l'emporte sur cette skill. L'humain qui décide est celui que nomme le contexte de session.
+Tu fais le travail toi-même : contrat, tests, code, preuves. Le seul agent que tu dépêches est `atelier:breaker`, en lecture seule : sur le contrat d'une feature ou d'un bug, en arrière-plan sur chaque step à risque, puis une passe finale sur le delta. `~/.claude/CLAUDE.md` et le `CLAUDE.md` du dépôt s'appliquent. **Lis `.claude/livrer.md` du dépôt avant de cadrer** : commandes ciblées, suite complète, recensements, dossier de la task list ; il l'emporte sur cette skill. L'humain qui décide est celui que nomme le contexte de session.
 
 > Le produit décide. Le test grave. La contre-preuve le confirme. Le breaker contredit.
 
@@ -16,7 +16,7 @@ Tu fais le travail toi-même : contrat, tests, code, preuves. Le seul agent que 
 
 ## Le flux
 
-`feature` boucle `ROUGE → VERT → PREUVE` après un contrat validé ; `bug: symptôme` boucle `ROUGE → VERT → PREUVE` ; `refactor: zone` boucle `FIGÉ → CHANGÉ → PREUVE`. Une demande qui ne change aucun comportement produit s'arrête : dis-le, ne lance rien. Une question (« pourquoi… ») se répond par la lecture, et le défaut qu'elle révèle devient l'argument d'un livrer.
+`feature` et `bug: symptôme` bouclent `ROUGE → VERT → PREUVE` après un contrat validé et critiqué ; `refactor: zone` boucle `FIGÉ → CHANGÉ → PREUVE`. Une demande qui ne change aucun comportement produit s'arrête : dis-le, ne lance rien. Une question (« pourquoi… ») se répond par la lecture, et le défaut qu'elle révèle devient l'argument d'un livrer.
 
 `ETAT` désigne `node ${CLAUDE_PLUGIN_ROOT}/skills/livrer/scripts/etat-du-lot.mjs`, joué depuis la racine du dépôt :
 
@@ -29,7 +29,7 @@ Tu fais le travail toi-même : contrat, tests, code, preuves. Le seul agent que 
 
 Chaque phase se lit, en entier, au moment d'y entrer :
 
-1. **CADRER** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/cadrage.md`. Une feature n'a ni test ni code avant `contrat.valide` et `contrat.critique.status = CLEAR`.
+1. **CADRER** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/cadrage.md`. Une feature ou un bug n'a ni test ni code avant `contrat.valide` et un `contrat.critique` fermé : `CLEAR` du breaker, ou arbitrage de l'humain cité au plafond.
 2. **CARTE, DÉCOUPE, BOUCLE** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/boucle.md`. Une task list par session ; une step à la fois, rouge métier vu, test figé, contre-preuve, breaker de step en fond si la step porte un risque.
 3. **PASSE FINALE, AUDIT, BREAKER** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/passe-finale.md`. Audit mesuré dans `final.audit`, une passe de breaker sur le delta, plafonnée.
 4. **LIVRÉ** — `ETAT` rend `LIVRABLE`, puis le rapport. La garde de fin de tour rejoue ce juge sur la task list citée, refuse un `LIVRÉ` qu'il ne porte pas, et supprime la task list d'un `LIVRÉ` accepté.
@@ -59,9 +59,9 @@ Les gardes refusent les autres formes ; prends celles-ci d'emblée.
 Lot        : <feature|bug|refactor> · <contrat en une ligne>
 Verdict    : LIVRÉ | BLOCK
 Demande    : <chaque phrase de la demande> → <sa preuve>
-Steps      : S1..Sn — <must> → <preuve recopiée de la task list, commande comprise : ROUGE <assertion> · CONTRE-PREUVE EXIT=<n> (<cause>) · VERT <cmd> → EXIT=0>
+Steps      : S1..Sn — <must> → <preuve recopiée mot pour mot de la task list, au format du point 8 de la boucle>
 Risques    : <step · risque · propriétés · breaker de step CLEAR <empreinte>> | aucun
-Audit      : <shortstat> · <duplications> · <jumelles>
+Audit      : <shortstat> · <duplications> · <jumelles> · <familles : classe → occurrences>
 Impact     : <appelants prévus / réels>
 Breaker    : CLEAR <empreinte> | <contre-exemple et sa réponse>
 Commit     : <sha · avance sur l'amont> | aucun

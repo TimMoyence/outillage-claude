@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 
 import { depotDe } from "../../../hooks/depots.mjs";
 
-const AUDIT = ["shortstat", "duplications", "jumelles"];
+const AUDIT = ["shortstat", "duplications", "jumelles", "familles"];
+const MODES_A_CONTRAT = ["feature", "bug"];
 const RISQUES_BREAKES = ["MONEY", "SECURITY", "TENANT"];
 const PROPRIETE = /\bfc\.(?:assert|property|asyncProperty)\b|from\s+["'](?:fast-check|@fast-check\/[\w-]+)["']|@given\(/;
 
@@ -33,12 +34,21 @@ export const empreinteDeLaStep = (step, racine) => empreinteDes(racine, fichiers
 export const empreinteDuLot = (lot, racine) =>
   empreinteDes(racine, [...(lot.carte?.prod ?? []), ...(lot.carte?.tests ?? []), ...(lot.steps ?? []).flatMap(fichiersDeLaStep)]);
 
-const griefsDuContrat = ({ mode, contrat = {} }) =>
-  mode !== "feature"
+export const preuveEcrite = (preuve) => typeof preuve === "string" && preuve.trim() !== "";
+
+const PLAFOND_DU_CONTRAT = 2;
+const PLAFOND_DU_LOT = 3;
+
+const critiqueClose = (breaker, passes, plafond) =>
+  breaker?.status === "CLEAR" ||
+  (breaker?.status === "COUNTEREXAMPLE" && passes >= plafond && typeof breaker.arbitrage === "string" && breaker.arbitrage.trim() !== "");
+
+export const griefsDuContrat = ({ mode, contrat }) =>
+  !MODES_A_CONTRAT.includes(mode)
     ? []
     : [
-        ...(contrat.valide ? [] : ["contrat non validé par l'humain (cadrage)"]),
-        ...(contrat.critique?.status === "CLEAR" ? [] : ["contrat non critiqué CLEAR par le breaker en mode contrat"]),
+        ...(contrat?.valide ? [] : ["contrat non validé par l'humain (cadrage)"]),
+        ...(critiqueClose(contrat?.critique, contrat?.critique?.passes, PLAFOND_DU_CONTRAT) ? [] : ["contrat non critiqué CLEAR par le breaker en mode contrat, ni arbitré par l'humain"]),
       ];
 
 const EN_TETE = "^[\\s>❯×✖]*";
@@ -121,7 +131,7 @@ const griefsDesSpecs = (step, tests, racine) =>
 const griefsDeLaStep = (step, mode, racine, tests) => {
   if (step.etat !== "vert") return [`${step.id} ${step.etat ?? "sans état"}`];
   return [
-    ...(step.preuve ? [] : [`${step.id} vert sans preuve`]),
+    ...(preuveEcrite(step.preuve) ? [] : [`${step.id} vert sans preuve`]),
     ...(!step.sha_test
       ? [`${step.id} sans sha_test`]
       : step.sha_test === empreinteDuFichier(racine, cheminDe(step.test))
@@ -134,15 +144,15 @@ const griefsDeLaStep = (step, mode, racine, tests) => {
 };
 
 const griefsDeLaFin = (lot, racine) => {
-  const { audit, breaker } = lot.final ?? {};
+  const { audit, breaker, passes } = lot.final ?? {};
   const manquants = AUDIT.filter((champ) => !audit?.[champ]);
   return [
     ...(manquants.length === 0 ? [] : [`audit incomplet : ${manquants.join(", ")}`]),
-    ...(breaker?.status !== "CLEAR"
-      ? ["breaker sans CLEAR sur l'état final"]
+    ...(!critiqueClose(breaker, passes, PLAFOND_DU_LOT)
+      ? ["breaker sans CLEAR sur l'état final, ni arbitrage de l'humain"]
       : breaker.empreinte === empreinteDuLot(lot, racine)
         ? []
-        : ["le lot a bougé depuis le CLEAR du breaker : relance-le sur le delta"]),
+        : ["le lot a bougé depuis le jugement du breaker : relance-le sur le delta"]),
   ];
 };
 

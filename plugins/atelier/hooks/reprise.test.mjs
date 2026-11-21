@@ -31,18 +31,22 @@ test("chaque task list du depot se reinjecte avec sa phase et sa prochaine step"
   tasklist(parent, "pause", {
     lot: "pause",
     mode: "bug",
+    contrat: { valide: "Tim : « ok »", critique: { status: "CLEAR" } },
     steps: [
       { id: "S1", must: "la pause se déduit", etat: "vert" },
       { id: "S2", must: "un refus nomme sa cause", etat: "rouge" },
     ],
   });
   tasklist(parent, "export", { lot: "export", mode: "feature", contrat: { valide: null }, steps: [] });
-  tasklist(parent, "fini", { lot: "fini", mode: "bug", steps: [{ id: "S1", etat: "vert" }] });
+  tasklist(parent, "fini", { lot: "fini", mode: "refactor", steps: [{ id: "S1", etat: "vert" }] });
+  tasklist(parent, "panne", { lot: "panne", mode: "bug", contrat: { valide: "Tim : « ok »" }, steps: [{ id: "S1", etat: "todo" }] });
   writeFileSync(join(parent, "autre-depot-x.tasklist.json"), JSON.stringify({ lot: "x", steps: [] }));
   const contexte = contexteDeReprise(racine, "compta");
   assert.match(contexte, /compta-pause\.tasklist\.json · lot pause \(bug\) · boucle · prochaine step S2 rouge : un refus nomme sa cause/);
   assert.match(contexte, /compta-export\.tasklist\.json · lot export \(feature\) · cadrage : contrat à valider puis à critiquer/);
-  assert.match(contexte, /compta-fini\.tasklist\.json · lot fini \(bug\) · passe finale/);
+  assert.match(contexte, /compta-panne\.tasklist\.json · lot panne \(bug\) · cadrage : contrat à valider puis à critiquer/);
+  assert.match(contexte, /compta-fini\.tasklist\.json · lot fini \(refactor\) · passe finale/);
+  assert.match(contexte, /une réponse sur l'une d'elles la nomme par son chemin/);
   assert.doesNotMatch(contexte, /autre-depot/);
 });
 
@@ -71,13 +75,13 @@ test("le dossier de task lists que nomme .claude/livrer.md se lit aussi", () => 
   mkdirSync(join(racine, ".claude"));
   mkdirSync(join(racine, ".lots"));
   writeFileSync(join(racine, ".claude", "livrer.md"), "# livrer\n\n- Task list : dans `./.lots/` à la racine du dépôt.\n- Commande ciblée : `node --test <fichier>`.\n");
-  writeFileSync(join(racine, ".lots", "pause.tasklist.json"), JSON.stringify({ lot: "pause", mode: "bug", steps: [{ id: "S1", must: "m", etat: "todo" }] }));
-  assert.match(contexteDeReprise(racine, "compta", "Tim"), /\.lots\/pause\.tasklist\.json · lot pause \(bug\) · boucle · prochaine step S1 todo : m/);
+  writeFileSync(join(racine, ".lots", "pause.tasklist.json"), JSON.stringify({ lot: "pause", mode: "refactor", steps: [{ id: "S1", must: "m", etat: "todo" }] }));
+  assert.match(contexteDeReprise(racine, "compta", "Tim"), /\.lots\/pause\.tasklist\.json · lot pause \(refactor\) · boucle · prochaine step S1 todo : m/);
 });
 
 test("le hook cree les reglages a la premiere conversation et reinjecte par additionalContext", () => {
   const { parent, racine } = depot();
-  tasklist(parent, "pause", { lot: "pause", mode: "bug", steps: [{ id: "S1", must: "m", etat: "todo" }] });
+  tasklist(parent, "pause", { lot: "pause", mode: "refactor", steps: [{ id: "S1", must: "m", etat: "todo" }] });
   const donnees = join(parent, "donnees");
   const sortie = spawnSync(process.execPath, [SCRIPT], {
     input: JSON.stringify({ source: "compact", cwd: racine }),

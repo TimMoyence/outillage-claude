@@ -43,7 +43,7 @@ Chaque entrée porte son `fichier:ligne`, et chaque recensement sa commande avec
 
 ## 3. Breakers en mode parcours
 
-Dès que la carte d'un rôle est écrite, un `Agent(subagent_type: "atelier:breaker")` part en arrière-plan, en mode parcours, avec le chemin de la carte, ce rôle et ses écrans ; tu continues le rôle suivant pendant qu'il travaille. Chaque contre-exemple qu'il rend entre dans la carte, `origine: "breaker"`. Un rôle se relance sur ce qu'il a ajouté jusqu'à une passe sans cas neuf ; à la troisième passe qui en trouve encore, la classe des cas restants part à l'humain par `AskUserQuestion`.
+Dès que la carte d'un rôle est écrite, un `Agent(subagent_type: "atelier:breaker")` part en arrière-plan, en mode parcours, avec le chemin de la carte, ce rôle et ses écrans ; tu continues le rôle suivant pendant qu'il travaille. Chaque cas de son `absorption.tests` entre dans la carte, `origine: "breaker"`, et ses `questions` partent dans un seul `AskUserQuestion`. Un rôle se relance sur ce qu'il a ajouté jusqu'à une passe sans cas neuf ; à la troisième passe qui en trouve encore, la classe des cas restants part à l'humain par `AskUserQuestion`, et chaque cas que sa réponse tranche entre dans la carte, sans nouvelle passe.
 
 ## 4. Juger la couverture
 

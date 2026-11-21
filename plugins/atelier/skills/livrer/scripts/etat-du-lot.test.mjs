@@ -24,7 +24,7 @@ const lotVert = (racine, mode = "bug") => {
   const lot = {
     lot: "pause",
     mode,
-    contrat: { must: ["la pause se déduit"], must_not: [], risques: [], valide: null, critique: null },
+    contrat: { must: ["la pause se déduit"], must_not: [], risques: [], valide: "Tim, 2026-11-21 : « ok »", critique: { status: "CLEAR" } },
     carte: { prod: ["heures.mjs"], tests: ["heures.test.mjs"] },
     base: { sha: "abc", rouges_connus: [] },
     steps: [
@@ -38,7 +38,10 @@ const lotVert = (racine, mode = "bug") => {
         preuve: "ROUGE … · VERT node --test → EXIT=0",
       },
     ],
-    final: { audit: { shortstat: "1 file changed", duplications: "dup:ast 0", jumelles: "aucune" }, breaker: { status: "CLEAR", empreinte: null } },
+    final: {
+      audit: { shortstat: "1 file changed", duplications: "dup:ast 0", jumelles: "aucune", familles: "git grep -n 'pause' → 0 autre occurrence" },
+      breaker: { status: "CLEAR", empreinte: null },
+    },
   };
   lot.steps[0].contre_preuve =
     mode === "refactor" ? { exit: 0, cause: null, empreinte: empreinteDeLaStep(lot.steps[0], racine) } : { exit: 1, cause: "assertion", empreinte: empreinteDeLaStep(lot.steps[0], racine) };
@@ -373,7 +376,7 @@ test("le CLEAR du breaker ne vaut que pour l'état du lot qu'il a jugé", () => 
   const racine = depot();
   const lot = lotVert(racine);
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 10;\n");
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /le lot a bougé depuis le CLEAR du breaker/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /le lot a bougé depuis le jugement du breaker/);
   lot.final.breaker.status = "COUNTEREXAMPLE";
   assert.match(griefsDuLivrable(lot, racine).join("\n"), /breaker sans CLEAR/);
 });
@@ -382,7 +385,14 @@ test("sans audit mesuré, pas de LIVRÉ", () => {
   const racine = depot();
   const lot = lotVert(racine);
   lot.final.audit = { shortstat: "1 file changed" };
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /audit incomplet : duplications, jumelles/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /audit incomplet : duplications, jumelles, familles/);
+});
+
+test("un audit sans la traque des défauts de la même famille dans l'application n'est pas livrable", () => {
+  const racine = depot();
+  const lot = lotVert(racine);
+  delete lot.final.audit.familles;
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /audit incomplet : familles$/m);
 });
 
 test("une fonction exportée que la step fait naître exige une spec qui l'appelle, au-delà du test du lecteur", () => {
@@ -417,18 +427,69 @@ test("un audit et un breaker encore nuls se jugent en griefs, sans planter", () 
   const lot = lotVert(racine);
   lot.final = { audit: null, breaker: null };
   const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /audit incomplet : shortstat, duplications, jumelles/);
+  assert.match(griefs, /audit incomplet : shortstat, duplications, jumelles, familles/);
   assert.match(griefs, /breaker sans CLEAR/);
 });
 
-test("une feature exige un contrat validé par l'humain et critiqué CLEAR avant tout", () => {
+for (const mode of ["feature", "bug"]) {
+  test(`un lot ${mode} exige un contrat validé par l'humain et critiqué CLEAR avant tout`, () => {
+    const racine = depot();
+    const lot = lotVert(racine, mode);
+    lot.contrat.valide = null;
+    lot.contrat.critique = null;
+    const griefs = griefsDuLivrable(lot, racine).join("\n");
+    assert.match(griefs, /contrat non validé par l'humain/);
+    assert.match(griefs, /contrat non critiqué/);
+    lot.contrat.valide = "Tim, 2026-10-27 : « ok »";
+    lot.contrat.critique = { status: "CLEAR" };
+    assert.deepEqual(griefsDuLivrable(lot, racine), []);
+  });
+}
+
+test("un COUNTEREXAMPLE au plafond se ferme par l'arbitrage cité de l'humain, jamais par un CLEAR forgé", () => {
   const racine = depot();
-  const lot = lotVert(racine, "feature");
+  const lot = lotVert(racine, "bug");
+  lot.contrat.critique = { status: "COUNTEREXAMPLE", passes: 2 };
+  lot.final.breaker.status = "COUNTEREXAMPLE";
+  lot.final.passes = 3;
   const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /contrat non validé par l'humain/);
-  assert.match(griefs, /contrat non critiqué/);
-  lot.contrat.valide = "Tim, 2026-10-27 : « ok »";
-  lot.contrat.critique = { status: "CLEAR" };
+  assert.match(griefs, /contrat non critiqué CLEAR/);
+  assert.match(griefs, /breaker sans CLEAR/);
+  lot.contrat.critique.arbitrage = "Tim, 2026-11-21 : « on garde 09h refusé »";
+  lot.final.breaker.arbitrage = "Tim, 2026-11-21 : « la découpe tient »";
+  assert.deepEqual(griefsDuLivrable(lot, racine), []);
+  writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 10;\n");
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /le lot a bougé depuis le jugement du breaker/);
+});
+
+test("un arbitrage ne ferme la critique qu'au plafond, sur un COUNTEREXAMPLE rendu, jamais sans passe ni dès la première", () => {
+  const racine = depot();
+  const arbitrage = "Tim, 2026-11-21 : « ok »";
+  for (const critique of [{ arbitrage }, { status: "BLOCK", passes: 2, arbitrage }, { status: "COUNTEREXAMPLE", passes: 1, arbitrage }, { status: "COUNTEREXAMPLE", passes: 2, arbitrage: "  " }]) {
+    const lot = lotVert(racine, "bug");
+    lot.contrat.critique = critique;
+    assert.match(griefsDuLivrable(lot, racine).join("\n"), /contrat non critiqué/, JSON.stringify(critique));
+  }
+  const lot = lotVert(racine, "bug");
+  lot.final.breaker = { ...lot.final.breaker, status: "COUNTEREXAMPLE", arbitrage };
+  lot.final.passes = 2;
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /breaker sans CLEAR/);
+  lot.final.passes = 3;
+  assert.deepEqual(griefsDuLivrable(lot, racine), []);
+});
+
+test("un contrat encore nul se juge en griefs, sans planter", () => {
+  const racine = depot();
+  const lot = lotVert(racine, "bug");
+  lot.contrat = null;
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /contrat non validé par l'humain/);
+});
+
+test("un refactor fige l'existant sans barrière de contrat", () => {
+  const racine = depot();
+  const lot = lotVert(racine, "refactor");
+  lot.contrat.valide = null;
+  lot.contrat.critique = null;
   assert.deepEqual(griefsDuLivrable(lot, racine), []);
 });
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { derniereDemande, fichiersDuTour, skillInvoquee } from "./fichiers-du-tour.mjs";
+import { derniereDemande, fichiersDuTour, livrerEnCours } from "./fichiers-du-tour.mjs";
 
 const ecriture = (outil, chemin) => ({
   type: "assistant",
@@ -36,14 +36,24 @@ test("la demande de l'humain est son dernier message, jamais un rapport d agent,
   assert.equal(derniereDemande("/nulle-part.jsonl"), "");
 });
 
-test("une skill compte comme invoquee par l'outil Skill ou par sa commande, jamais par une simple mention", () => {
-  const parOutil = { type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: "atelier:livrer", args: "bug: x" } }] } };
-  assert.equal(skillInvoquee(transcriptionDe([demande("corrige"), parOutil]).chemin, "livrer"), true);
+const skill = (nom) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: nom, args: "bug: x" } }] } });
+const dit = (texte) => ({ type: "assistant", message: { content: [{ type: "text", text: texte }] } });
+
+test("un lot livrer s'ouvre par l'outil Skill ou par sa commande, jamais par une simple mention", () => {
+  assert.equal(livrerEnCours(transcriptionDe([demande("corrige"), skill("atelier:livrer")]).chemin), true);
   const parCommande = demande("<command-message>atelier:livrer</command-message>\n<command-name>/atelier:livrer</command-name>");
-  assert.equal(skillInvoquee(transcriptionDe([parCommande]).chemin, "livrer"), true);
-  assert.equal(skillInvoquee(transcriptionDe([demande("pourquoi /atelier:livrer a autant de task lists")]).chemin, "livrer"), false);
-  assert.equal(skillInvoquee(transcriptionDe([parOutil]).chemin, "publier"), false);
-  assert.equal(skillInvoquee("/nulle/part.jsonl", "livrer"), false);
+  assert.equal(livrerEnCours(transcriptionDe([parCommande]).chemin), true);
+  assert.equal(livrerEnCours(transcriptionDe([demande("pourquoi /atelier:livrer a autant de task lists")]).chemin), false);
+  assert.equal(livrerEnCours(transcriptionDe([skill("atelier:publier")]).chemin), false);
+  assert.equal(livrerEnCours("/nulle/part.jsonl"), false);
+});
+
+test("un LIVRÉ accepté ferme le lot ; un LIVRÉ refusé par la garde ou un BLOCK le laissent ouvert", () => {
+  const livre = dit("Verdict    : LIVRÉ\nJSON : /t/a.tasklist.json");
+  assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), livre, demande("ajoute une option à l'outil")]).chemin), false);
+  assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), livre, demande("Stop hook feedback:\n[garde-de-la-reponse] LIVRÉ refusé")]).chemin), true);
+  assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), dit("Verdict : BLOCK\nquestion"), demande("on garde la pause")]).chemin), true);
+  assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), livre, demande("autre chose"), skill("atelier:livrer")]).chemin), true);
 });
 
 test("seuls les fichiers ecrits depuis la derniere demande de l'humain comptent", () => {

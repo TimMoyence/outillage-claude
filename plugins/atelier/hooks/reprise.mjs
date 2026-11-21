@@ -3,12 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { lotsDe } from "../skills/livrer/scripts/etat-du-lot.mjs";
+import { griefsDuContrat, lotsDe } from "../skills/livrer/scripts/etat-du-lot.mjs";
 import { depotDe } from "./depots.mjs";
 import { initialiserLesReglages, reglagesDe } from "./reglages.mjs";
 
 const phaseDu = (lot) => {
-  if (lot.mode === "feature" && !(lot.contrat?.valide && lot.contrat?.critique?.status === "CLEAR")) return "cadrage : contrat à valider puis à critiquer";
+  if (griefsDuContrat(lot).length > 0) return "cadrage : contrat à valider puis à critiquer";
   const prochaine = (lot.steps ?? []).find((step) => step.etat !== "vert");
   if (prochaine) return `boucle · prochaine step ${prochaine.id} ${prochaine.etat ?? "sans état"} : ${prochaine.must ?? ""}`.trim();
   return "passe finale : audit, breaker, puis le rapport";
@@ -72,7 +72,7 @@ export const contexteDeReprise = (racine, nom, humain) => {
   const lignes = tasklistsOuvertes(racine, nom);
   return lignes.length === 0
     ? qui
-    : `${qui}\nTask lists livrer ouvertes pour le dépôt ${nom}. Une task list livrée est supprimée par la garde de fin de tour ; celles-ci ne le sont pas encore :\n${lignes.join("\n")}`;
+    : `${qui}\nTask lists livrer ouvertes pour le dépôt ${nom}. Une task list livrée est supprimée par la garde de fin de tour ; celles-ci ne le sont pas encore, et une réponse sur l'une d'elles la nomme par son chemin :\n${lignes.join("\n")}`;
 };
 
 function reprendre() {

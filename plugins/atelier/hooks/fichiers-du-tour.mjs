@@ -1,5 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 
 const OUTILS_QUI_ECRIVENT = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
@@ -19,24 +18,34 @@ const texteDe = (contenu) =>
     ? contenu
     : (contenu ?? []).filter((bloc) => bloc?.type === "text").map((bloc) => bloc.text).join("\n");
 
-export const skillInvoquee = (transcription, nom) => {
+const LIVRER_PAR_COMMANDE = /<command-name>\/(?:[\w-]+:)?livrer<\/command-name>/;
+const LIVRER_PAR_OUTIL = /^(?:[\w-]+:)?livrer$/;
+export const VERDICT_LIVRE = /Verdict\s*:\s*LIVRÉ/;
+export const ETIQUETTE_DE_LA_GARDE = "[garde-de-la-reponse]";
+const REFUS_DE_LA_GARDE = (texte) => /^\s*Stop hook feedback/.test(texte) && texte.includes(ETIQUETTE_DE_LA_GARDE);
+
+const ouvreLivrer = (ligne) => {
+  const contenu = ligne.message?.content;
+  if (ligne.type === "user") return LIVRER_PAR_COMMANDE.test(texteDe(contenu));
+  return Array.isArray(contenu) && contenu.some((bloc) => bloc?.type === "tool_use" && bloc.name === "Skill" && LIVRER_PAR_OUTIL.test(bloc.input?.skill ?? ""));
+};
+
+export const livrerEnCours = (transcription) => {
   if (!transcription || !existsSync(transcription)) return false;
-  const parCommande = new RegExp(`<command-name>/(?:[\\w-]+:)?${nom}</command-name>`);
-  const parOutil = new RegExp(`^(?:[\\w-]+:)?${nom}$`);
+  let ouvert = false;
+  let livre = false;
   for (const brut of readFileSync(transcription, "utf8").split("\n")) {
-    if (!brut.includes(nom)) continue;
     let ligne;
     try {
       ligne = JSON.parse(brut);
     } catch {
       continue;
     }
-    const contenu = ligne.message?.content;
-    if (ligne.type === "user" && parCommande.test(texteDe(contenu))) return true;
-    if (ligne.type === "assistant" && Array.isArray(contenu) && contenu.some((bloc) => bloc?.type === "tool_use" && bloc.name === "Skill" && parOutil.test(bloc.input?.skill ?? "")))
-      return true;
+    if (ouvreLivrer(ligne)) [ouvert, livre] = [true, false];
+    else if (ligne.type === "assistant" && VERDICT_LIVRE.test(texteDe(ligne.message?.content))) livre = ouvert;
+    else if (livre && ouvreUnTour(ligne)) [ouvert, livre] = REFUS_DE_LA_GARDE(texteDe(ligne.message?.content)) ? [true, false] : [false, false];
   }
-  return false;
+  return ouvert;
 };
 
 export const derniereDemande = (transcription) => {
@@ -57,7 +66,7 @@ export const derniereDemande = (transcription) => {
   return demande;
 };
 
-const ecrituresDe = (transcription, duSeulTour) => {
+export const fichiersDuTour = (transcription) => {
   if (!transcription || !existsSync(transcription)) return [];
   let ecrits = new Set();
   for (const brut of readFileSync(transcription, "utf8").split("\n")) {
@@ -69,7 +78,7 @@ const ecrituresDe = (transcription, duSeulTour) => {
       continue;
     }
     if (ouvreUnTour(ligne)) {
-      if (duSeulTour) ecrits = new Set();
+      ecrits = new Set();
       continue;
     }
     if (ligne.type !== "assistant" || !Array.isArray(ligne.message?.content)) continue;
@@ -79,37 +88,4 @@ const ecrituresDe = (transcription, duSeulTour) => {
     }
   }
   return [...ecrits];
-};
-
-export const fichiersDuTour = (transcription) => ecrituresDe(transcription, true);
-
-export const ACTIVITE_MS = 30 * 60 * 1000;
-
-const entreesDe = (dossier) => {
-  try {
-    return readdirSync(dossier, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-};
-
-const transcriptionsActives = (projets, maintenant) =>
-  entreesDe(projets)
-    .filter((entree) => entree.isDirectory())
-    .flatMap((projet) =>
-      entreesDe(join(projets, projet.name))
-        .filter((entree) => entree.isFile() && entree.name.endsWith(".jsonl"))
-        .map((entree) => join(projets, projet.name, entree.name)),
-    )
-    .filter((chemin) => maintenant - (statSync(chemin, { throwIfNoEntry: false })?.mtimeMs ?? 0) < ACTIVITE_MS);
-
-export const fichiersTenusParLesVoisines = (transcription, maintenant = Date.now()) => {
-  if (!transcription || !existsSync(transcription)) return new Set();
-  const miens = new Set(ecrituresDe(transcription, false));
-  return new Set(
-    transcriptionsActives(dirname(dirname(transcription)), maintenant)
-      .filter((chemin) => chemin !== transcription)
-      .flatMap((chemin) => ecrituresDe(chemin, false))
-      .filter((chemin) => !miens.has(chemin)),
-  );
 };
