@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { griefsDuLivrable, lotsDe, preuveEcrite, racineDuLot } from "../skills/livrer/scripts/etat-du-lot.mjs";
+import { griefsDuLivrable, lotsDe, racineDuLot } from "../skills/livrer/scripts/etat-du-lot.mjs";
 import { depotDe } from "./depots.mjs";
-import { ETIQUETTE_DE_LA_GARDE, fichiersDuTour, livrerEnCours, transcriptionDe, VERDICT_LIVRE } from "./fichiers-du-tour.mjs";
+import { annonceLivre, annonceUnVerdict, ETIQUETTE_DE_LA_GARDE, fichiersDuTour, livrerEnCours, tasklistsDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
 import { HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
 
 const CITATIONS = [/```[\s\S]*?```/g, /`[^`\n]*`/g, /"[^"\n]*"/g, /^>.*$/gm];
@@ -128,34 +128,24 @@ export const refusDeLaReponse = (message, humain = HUMAIN_PAR_DEFAUT) => {
   );
 };
 
-const TASKLIST = /JSON\s*:\s*`?([^`\s]+\.tasklist\.json)`?/;
-
-const tasklistDuRapport = (message) => (VERDICT_LIVRE.test(message) ? TASKLIST.exec(message)?.[1] : undefined);
-
-export const refusDuLivre = (message, racine) => {
-  if (!VERDICT_LIVRE.test(message)) return null;
-  const chemin = tasklistDuRapport(message);
-  if (!chemin || !existsSync(chemin))
-    return "LIVRÉ sans task list lisible : le rapport cite `JSON : <chemin>.tasklist.json`, que `etat-du-lot.mjs` juge LIVRABLE.";
-  const recopie = message.replace(/\s+/g, " ");
-  const preuvesManquantes = (lot) =>
-    (lot.steps ?? [])
-      .filter(({ preuve }) => preuveEcrite(preuve) && !recopie.includes(preuve.replace(/\s+/g, " ")))
-      .map(({ id, preuve }) => `${id} : la preuve de la task list n'est pas recopiée mot pour mot (« ${preuve} »)`);
-  const griefs = lotsDe(chemin).flatMap((lot) =>
-    [...griefsDuLivrable(lot, racineDuLot(lot, chemin, racine)), ...preuvesManquantes(lot)].map((grief) => `${lot.lot} · ${grief}`),
+export const refusDuLivre = (message, racine, transcription) => {
+  if (!annonceLivre(message)) return null;
+  const chemins = tasklistsDeLaSession(transcription, racine);
+  if (chemins.length === 0)
+    return "LIVRÉ sans task list : aucune task list écrite ou jugée par `etat-du-lot.mjs` dans cette session. Le travail continue jusqu'à LIVRABLE.";
+  const griefs = chemins.flatMap((chemin) =>
+    lotsDe(chemin).flatMap((lot) => griefsDuLivrable(lot, racineDuLot(lot, chemin, racine)).map((grief) => `${lot.lot} · ${grief}`)),
   );
   return griefs.length === 0 ? null : `LIVRÉ refusé, la task list ne le porte pas : ${griefs.join(" ; ")}. Le travail continue jusqu'à LIVRABLE.`;
 };
 
 const CODE = /\.(?:[cm]?[jt]sx?|py|sh|sql|prisma|html|css|scss|vue|svelte|go|rs|java|kt|rb|php)$/;
 const ecritDuCode = (ecrits) => ecrits.some((chemin) => CODE.test(chemin));
-const VERDICT = /Verdict\s*:\s*(?:LIVRÉ|BLOCK)/;
 
 const rapportManquant = (ecrits, message) =>
-  !ecritDuCode(ecrits) || VERDICT.test(message)
+  !ecritDuCode(ecrits) || annonceUnVerdict(message)
     ? null
-    : "Sous livrer, un tour qui a écrit du code se clôt sur le rapport de la skill : `Verdict : LIVRÉ`, que `etat-du-lot.mjs` juge sur sa task list, ou `Verdict : BLOCK` et sa question. Continue la boucle jusque-là.";
+    : "Sous livrer, un tour qui a écrit du code se clôt sur le rapport de la skill, titré `## Livré — <écran>` quand `etat-du-lot.mjs` juge sa task list LIVRABLE, ou `## Bloqué — <écran>` avec sa question. Continue la boucle jusque-là.";
 
 export const rappelDeCloture = (ecrits, dupAst) => {
   if (!ecritDuCode(ecrits)) return null;
@@ -173,7 +163,7 @@ const exposeDupAst = (racine) => {
   }
 };
 
-const codeEcritDuTour = (entree, racine) => fichiersDuTour(transcriptionDe(entree)).filter((chemin) => chemin.startsWith(`${racine}/`));
+const codeEcritDuTour = (transcription, racine) => fichiersDuTour(transcription).filter((chemin) => chemin.startsWith(`${racine}/`));
 
 const marque = (session) => join(tmpdir(), `garde-de-la-reponse-${String(session ?? "sans-session").replace(/[^\w-]/g, "_")}`);
 
@@ -187,16 +177,16 @@ function juger() {
     const message = String(entree.last_assistant_message ?? "");
     const racine = process.env.CLAUDE_PROJECT_DIR ?? entree.cwd ?? process.cwd();
     const depot = depotDe(entree.cwd ?? racine).racine;
+    const transcription = transcriptionDe(entree);
     const refusDeLaProse = () => {
-      const ecrits = codeEcritDuTour(entree, racine);
-      const sousLivrer = livrerEnCours(transcriptionDe(entree));
-      const cloture = relance || VERDICT_LIVRE.test(message) ? null : sousLivrer ? rapportManquant(ecrits, message) : rappelDeCloture(ecrits, exposeDupAst(depot));
+      const ecrits = codeEcritDuTour(transcription, racine);
+      const cloture =
+        relance || annonceLivre(message) ? null : livrerEnCours(transcription) ? rapportManquant(ecrits, message) : rappelDeCloture(ecrits, exposeDupAst(depot));
       return [refusDeLaReponse(message, reglagesDe().humain), cloture];
     };
-    const refus = [...(dejaRefusee ? [] : refusDeLaProse()), refusDuLivre(message, depot)].filter((raison) => raison !== null);
+    const refus = [...(dejaRefusee ? [] : refusDeLaProse()), refusDuLivre(message, depot, transcription)].filter((raison) => raison !== null);
     if (refus.length === 0) {
-      const livree = tasklistDuRapport(message);
-      if (livree) rmSync(livree, { force: true });
+      if (annonceLivre(message)) tasklistsDeLaSession(transcription, depot).forEach((livree) => rmSync(livree, { force: true }));
       return;
     }
     writeFileSync(fichier, "");

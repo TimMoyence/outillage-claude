@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { derniereDemande, fichiersDuTour, livrerEnCours } from "./fichiers-du-tour.mjs";
+import { derniereDemande, fichiersDuTour, livrerEnCours, tasklistsDeLaSession } from "./fichiers-du-tour.mjs";
 
 const ecriture = (outil, chemin) => ({
   type: "assistant",
@@ -49,11 +49,35 @@ test("un lot livrer s'ouvre par l'outil Skill ou par sa commande, jamais par une
 });
 
 test("un LIVRÉ accepté ferme le lot ; un LIVRÉ refusé par la garde ou un BLOCK le laissent ouvert", () => {
-  const livre = dit("Verdict    : LIVRÉ\nJSON : /t/a.tasklist.json");
+  const livre = dit("## Livré — Pointage Tech : la frise garde la durée d'un bloc déplacé");
   assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), livre, demande("ajoute une option à l'outil")]).chemin), false);
   assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), livre, demande("Stop hook feedback:\n[garde-de-la-reponse] LIVRÉ refusé")]).chemin), true);
-  assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), dit("Verdict : BLOCK\nquestion"), demande("on garde la pause")]).chemin), true);
+  assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), dit("## Bloqué — Pointage Tech\n\nquestion"), demande("on garde la pause")]).chemin), true);
   assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), livre, demande("autre chose"), skill("atelier:livrer")]).chemin), true);
+  const cite = dit("Le gabarit :\n\n```markdown\n## Livré — <écran>\n```");
+  assert.equal(livrerEnCours(transcriptionDe([skill("atelier:livrer"), cite, demande("ajoute une option à l'outil")]).chemin), true);
+});
+
+test("les task lists de la session sont celles qu'elle écrit ou passe au juge, encore présentes, chacune une fois", () => {
+  const etat = (commande) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: commande } }] } });
+  const dossier = mkdtempSync(join(tmpdir(), "tasklists-"));
+  const relative = join(dossier, "compta-r.tasklist.json");
+  const tenue = join(dossier, "compta-a.tasklist.json");
+  const effacee = join(dossier, "compta-b.tasklist.json");
+  writeFileSync(relative, "{}");
+  writeFileSync(tenue, "{}");
+  const { chemin } = transcriptionDe([
+    etat(`node etat-du-lot.mjs compta-r.tasklist.json --gel S1`),
+    ecriture("Write", tenue),
+    etat(`node etat-du-lot.mjs ${tenue} --contre-preuve S1`),
+    etat(`node etat-du-lot.mjs ${effacee}`),
+    etat(`cat ${join(dossier, "compta-c.tasklist.json")}`),
+    dit(`La task list ${join(dossier, "compta-c.tasklist.json")} est citée en prose.`),
+  ]);
+  writeFileSync(join(dossier, "compta-c.tasklist.json"), "{}");
+  assert.deepEqual(tasklistsDeLaSession(chemin, dossier), [relative, tenue]);
+  assert.deepEqual(tasklistsDeLaSession("/nulle/part.jsonl", dossier), []);
+  assert.deepEqual(tasklistsDeLaSession(undefined, dossier), []);
 });
 
 test("seuls les fichiers ecrits depuis la derniere demande de l'humain comptent", () => {

@@ -2,7 +2,7 @@
 
 ## Lire avant de demander
 
-Lis en entier, pour la zone touchée, le code, ses tests et les juges que nomme le `CLAUDE.md`. Une question ou un `BLOCK` émis sans avoir lu le juge est faux. Avant de « corriger » une incohérence, cherche le test qui la grave : un test qui exige l'état actuel EST l'arbitrage, sauf un no-op silencieux ou un test dont la fonction n'a aucun appelant de production.
+Lis en entier, pour la zone touchée, le code, ses tests et les juges que nomme le `CLAUDE.md`. Une question ou un blocage émis sans avoir lu le juge est faux. Avant de « corriger » une incohérence, cherche le test qui la grave : un test qui exige l'état actuel EST l'arbitrage, sauf un no-op silencieux ou un test dont la fonction n'a aucun appelant de production.
 
 - Une doc ne tranche rien : seul le code fait foi. Une doc qui le contredit se supprime dans le lot, elle ne se cite pas.
 - Une donnée de prod ou de recette que tu ne lis pas ne se suppose pas : donne inline à l'humain la requête SQL en lecture seule qui la mesure, puis attends son résultat avant le contrat.

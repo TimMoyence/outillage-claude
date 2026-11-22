@@ -34,7 +34,7 @@ export const empreinteDeLaStep = (step, racine) => empreinteDes(racine, fichiers
 export const empreinteDuLot = (lot, racine) =>
   empreinteDes(racine, [...(lot.carte?.prod ?? []), ...(lot.carte?.tests ?? []), ...(lot.steps ?? []).flatMap(fichiersDeLaStep)]);
 
-export const preuveEcrite = (preuve) => typeof preuve === "string" && preuve.trim() !== "";
+const preuveEcrite = (preuve) => typeof preuve === "string" && preuve.trim() !== "";
 
 const PLAFOND_DU_CONTRAT = 2;
 const PLAFOND_DU_LOT = 3;

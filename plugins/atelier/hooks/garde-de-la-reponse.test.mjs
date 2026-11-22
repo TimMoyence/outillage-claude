@@ -28,9 +28,23 @@ const depotLivre = () => {
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
   const tasklist = join(racine, "..", `${racine.split("/").pop()}-a.tasklist.json`);
   writeFileSync(tasklist, JSON.stringify(lot));
-  return { racine, tasklist, lot };
+  const transcription = join(racine, "session.jsonl");
+  transcrire(transcription, [], tasklist);
+  return { racine, tasklist, lot, transcription };
 };
-const rapportLivre = (tasklist) => `Verdict    : LIVRÉ\nSteps      : S1 — a → ROUGE ·   VERT EXIT=0\nJSON       : \`${tasklist}\``;
+const RAPPORT_LIVRE = "## Livré — Pointage Tech : la frise garde la durée d'un bloc déplacé\n\n- **Glisser** — le bloc garde sa durée. `src/frise.js:12` · `frise.test.js` rouge avant, vert après";
+
+const transcrire = (transcription, ecrits, tasklist) =>
+  writeFileSync(
+    transcription,
+    [
+      ...(tasklist ? [{ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: `node skills/livrer/scripts/etat-du-lot.mjs ${tasklist} --gel S1` } }] } }] : []),
+      { type: "user", message: { content: "corrige" } },
+      ...ecrits.map((chemin) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: chemin } }] } })),
+    ]
+      .map((ligne) => JSON.stringify(ligne))
+      .join("\n"),
+  );
 
 const passe = (messages) => {
   for (const message of messages) assert.equal(refusDeLaReponse(message), null, `${message} a ete refuse a tort`);
@@ -207,17 +221,6 @@ test("une relance deja refusee passe, la suivante est jugee de nouveau", () => {
   assert.equal(fin(true).status, 0);
 });
 
-const transcrire = (transcription, ecrits) =>
-  writeFileSync(
-    transcription,
-    [
-      { type: "user", message: { content: "corrige" } },
-      ...ecrits.map((chemin) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: chemin } }] } })),
-    ]
-      .map((ligne) => JSON.stringify(ligne))
-      .join("\n"),
-  );
-
 test("le rouge d'un fichier ecrit par une voisine active se refuse, comme celui d'une voisine eteinte ou de la session", () => {
   const depot = mkdtempSync(join(tmpdir(), "garde-de-la-reponse-"));
   const projets = join(depot, "projets");
@@ -243,45 +246,61 @@ test("le rouge d'un fichier ecrit par une voisine active se refuse, comme celui 
 });
 
 test("un LIVRÉ n'existe que sur une task list livrable", () => {
-  const { racine, tasklist, lot } = depotLivre();
-  assert.equal(refusDuLivre("Le lot est vert : 4 tests passent.", racine), null);
-  assert.equal(refusDuLivre(rapportLivre(tasklist), racine), null);
-  assert.match(refusDuLivre("Verdict    : LIVRÉ\nSteps : S1", racine) ?? "", /LIVRÉ sans task list/);
+  const { racine, tasklist, lot, transcription } = depotLivre();
+  assert.equal(refusDuLivre("Le lot est vert : 4 tests passent.", racine, transcription), null);
+  assert.equal(refusDuLivre(RAPPORT_LIVRE, racine, transcription), null);
   lot.steps[0].etat = "rouge";
   writeFileSync(tasklist, JSON.stringify(lot));
-  assert.match(refusDuLivre(rapportLivre(tasklist), racine) ?? "", /S1 rouge/);
+  assert.match(refusDuLivre(RAPPORT_LIVRE, racine, transcription) ?? "", /S1 rouge/);
 });
 
-test("un LIVRÉ recopie mot pour mot la preuve de chaque step, jamais un résumé", () => {
-  const { racine, tasklist } = depotLivre();
-  const resume = `Verdict    : LIVRÉ\nSteps      : S1 → ROUGE EXIT=1 · VERT 3 passed\nJSON       : \`${tasklist}\``;
-  assert.match(refusDuLivre(resume, racine) ?? "", /S1 : la preuve de la task list n'est pas recopiée mot pour mot \(« ROUGE · VERT EXIT=0 »\)/);
-  assert.equal(refusDuLivre(rapportLivre(tasklist), racine), null);
+test("un LIVRÉ juge la task list que la session a tenue, sans que le rapport la cite ni recopie ses preuves", () => {
+  const { racine, tasklist, transcription } = depotLivre();
+  const sansTasklist = join(racine, "autre.jsonl");
+  transcrire(sansTasklist, [], undefined);
+  assert.match(refusDuLivre(RAPPORT_LIVRE, racine, sansTasklist) ?? "", /LIVRÉ sans task list/);
+  assert.doesNotMatch(RAPPORT_LIVRE, /tasklist|ROUGE · VERT/);
+  assert.equal(refusDuLivre(RAPPORT_LIVRE, racine, transcription), null);
+  const ecrite = join(racine, "ecrite.jsonl");
+  writeFileSync(ecrite, JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Write", input: { file_path: tasklist } }] } }));
+  assert.equal(refusDuLivre(RAPPORT_LIVRE, racine, ecrite), null);
+  const lue = join(racine, "lue.jsonl");
+  writeFileSync(lue, JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: `cat ${tasklist}` } }] } }));
+  assert.match(refusDuLivre(RAPPORT_LIVRE, racine, lue) ?? "", /LIVRÉ sans task list/);
+});
+
+test("le verdict est le titre du rapport, jamais une mention en cours de phrase", () => {
+  const { racine, transcription } = depotLivre();
+  const sansTasklist = join(racine, "autre.jsonl");
+  transcrire(sansTasklist, [], undefined);
+  assert.match(refusDuLivre("# Livré — Pointage Tech\n\nLa frise garde la durée.", racine, sansTasklist) ?? "", /LIVRÉ sans task list/);
+  assert.equal(refusDuLivre("Le lot n'est pas encore livré.\n\n## Livrées hier", racine, sansTasklist), null);
+  assert.equal(refusDuLivre("Le gabarit :\n\n```markdown\n## Livré — <écran> : <la feature>\n```", racine, sansTasklist), null);
+  assert.equal(refusDuLivre(RAPPORT_LIVRE, racine, transcription), null);
 });
 
 test("une preuve qui n'est pas une chaîne est un grief du LIVRÉ, jamais une panne qui le laisse passer", () => {
-  const { racine, tasklist, lot } = depotLivre();
+  const { racine, tasklist, lot, transcription } = depotLivre();
   for (const preuve of [["ROUGE · VERT EXIT=0"], { vert: "EXIT=0" }, "   "]) {
     writeFileSync(tasklist, JSON.stringify({ ...lot, steps: [{ ...lot.steps[0], preuve }] }));
-    assert.match(refusDuLivre(rapportLivre(tasklist), racine) ?? "", /S1 vert sans preuve/, JSON.stringify(preuve));
+    assert.match(refusDuLivre(RAPPORT_LIVRE, racine, transcription) ?? "", /S1 vert sans preuve/, JSON.stringify(preuve));
   }
 });
 
 test("un LIVRÉ se juge dans le dépôt que nomme sa task list, même quand la session parle depuis son dossier parent", () => {
-  const { racine, tasklist, lot } = depotLivre();
+  const { racine, tasklist, lot, transcription } = depotLivre();
   writeFileSync(tasklist, JSON.stringify({ ...lot, depot: basename(racine) }));
-  assert.equal(refusDuLivre(rapportLivre(tasklist), dirname(racine)), null);
+  assert.equal(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription), null);
   writeFileSync(join(racine, "a.mjs"), "export const a = 2;\n");
-  assert.match(refusDuLivre(rapportLivre(tasklist), dirname(racine)) ?? "", /S1 a bougé depuis sa contre-preuve/);
+  assert.match(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription) ?? "", /S1 a bougé depuis sa contre-preuve/);
 });
 
 test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un LIVRÉ livrable", () => {
-  const { racine, tasklist, lot } = depotLivre();
-  const transcription = join(racine, "session.jsonl");
-  transcrire(transcription, [join(racine, "a.mjs")]);
+  const { racine, tasklist, lot, transcription } = depotLivre();
+  transcrire(transcription, [join(racine, "a.mjs")], tasklist);
   const fin = () =>
     finDeTour(
-      { session_id: `test-${randomUUID()}`, cwd: racine, transcript_path: transcription, last_assistant_message: rapportLivre(tasklist) },
+      { session_id: `test-${randomUUID()}`, cwd: racine, transcript_path: transcription, last_assistant_message: RAPPORT_LIVRE },
       { CLAUDE_PROJECT_DIR: racine },
     );
   writeFileSync(join(racine, "a.mjs"), "export const a = 2;\n");
@@ -296,33 +315,29 @@ test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un L
 });
 
 test("un LIVRÉ accepté supprime sa task list, un LIVRÉ refusé la garde", () => {
-  const { racine, tasklist } = depotLivre();
-  const transcription = join(racine, "session.jsonl");
-  transcrire(transcription, []);
+  const { racine, tasklist, transcription } = depotLivre();
   const fin = (message) =>
     finDeTour({ session_id: `test-${randomUUID()}`, cwd: racine, transcript_path: transcription, last_assistant_message: message }, { CLAUDE_PROJECT_DIR: racine });
-  assert.equal(fin(`${rapportLivre(tasklist)}\n\nOn commite ?`).status, 2);
+  assert.equal(fin(`${RAPPORT_LIVRE}\n\nOn commite ?`).status, 2);
   assert.equal(existsSync(tasklist), true);
-  assert.equal(fin(rapportLivre(tasklist)).status, 0);
+  assert.equal(fin(RAPPORT_LIVRE).status, 0);
   assert.equal(existsSync(tasklist), false);
 });
 
 test("une relance apres refus juge encore le LIVRÉ et supprime sa task list s'il est livrable", () => {
-  const { racine, tasklist, lot } = depotLivre();
-  const transcription = join(racine, "session.jsonl");
-  transcrire(transcription, []);
+  const { racine, tasklist, lot, transcription } = depotLivre();
   const session = `test-${randomUUID()}`;
   const fin = (message, stopHookActive) =>
     finDeTour({ session_id: session, cwd: racine, transcript_path: transcription, stop_hook_active: stopHookActive, last_assistant_message: message }, { CLAUDE_PROJECT_DIR: racine });
   assert.equal(fin("On commite ?", false).status, 2);
   lot.steps[0].etat = "rouge";
   writeFileSync(tasklist, JSON.stringify(lot));
-  const relance = fin(rapportLivre(tasklist), true);
+  const relance = fin(RAPPORT_LIVRE, true);
   assert.equal(relance.status, 2);
   assert.match(relance.stderr, /S1 rouge/);
   lot.steps[0].etat = "vert";
   writeFileSync(tasklist, JSON.stringify(lot));
-  assert.equal(fin(rapportLivre(tasklist), true).status, 0);
+  assert.equal(fin(RAPPORT_LIVRE, true).status, 0);
   assert.equal(existsSync(tasklist), false);
 });
 
@@ -341,9 +356,11 @@ test("sous livrer, un tour qui a écrit du code se clôt sur le rapport LIVRÉ o
   const fin = sousLivrer(["src/a.ts"]);
   const enRoute = fin("S2 est verte : 4 tests passent, EXIT=0.");
   assert.equal(enRoute.status, 2);
-  assert.match(enRoute.stderr, /Verdict : LIVRÉ/);
+  assert.match(enRoute.stderr, /`## Livré — <écran>`/);
   assert.doesNotMatch(enRoute.stderr, /audite et revalide/);
-  assert.equal(fin("Verdict    : BLOCK\nLe contrat se contredit sur la pause.").status, 0);
+  assert.equal(fin("## Bloqué — Pointage Tech\n\nLe contrat se contredit sur la pause.").status, 0);
+  assert.equal(fin("Verdict    : BLOCK\nLe contrat se contredit sur la pause.").status, 2);
+  assert.equal(fin("S2 est verte. Le rapport aura cette forme :\n\n```\n## Bloqué — <écran>\n```").status, 2);
 });
 
 test("après un LIVRÉ accepté, un tour hors livrer qui écrit du code n'exige pas de verdict", () => {
@@ -351,13 +368,13 @@ test("après un LIVRÉ accepté, un tour hors livrer qui écrit du code n'exige 
   const transcription = join(depot, "session.jsonl");
   const lignes = [
     { type: "user", message: { content: "<command-message>atelier:livrer</command-message>\n<command-name>/atelier:livrer</command-name>" } },
-    { type: "assistant", message: { content: [{ type: "text", text: "Verdict    : LIVRÉ\nJSON : /t/a.tasklist.json" }] } },
+    { type: "assistant", message: { content: [{ type: "text", text: RAPPORT_LIVRE }] } },
     { type: "user", message: { content: "ajoute une option à l'outil" } },
     { type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: join(depot, "scripts/outil.mjs") } }] } },
   ];
   writeFileSync(transcription, lignes.map((ligne) => JSON.stringify(ligne)).join("\n"));
   const fin = finDeTour({ session_id: `test-${randomUUID()}`, cwd: depot, transcript_path: transcription, last_assistant_message: "Option ajoutée." }, { CLAUDE_PROJECT_DIR: depot });
-  assert.doesNotMatch(fin.stderr, /Verdict : LIVRÉ/);
+  assert.doesNotMatch(fin.stderr, /## Livré/);
   assert.match(fin.stderr, /audite et revalide le code produit/);
 });
 
