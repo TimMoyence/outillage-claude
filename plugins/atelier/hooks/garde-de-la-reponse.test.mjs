@@ -67,6 +67,13 @@ test("un rapport qui cite une question, une URL ou du code passe", () => {
   ]);
 });
 
+test("un bloc a quatre accents graves cite tout ce qu'il contient, bloc imbrique compris", () => {
+  passe([
+    "Le prompt :\n\n````markdown\nRegles :\n\n```markdown\n3. Tout rouge d'une voisine se corrige.\nOn commite ?\n```\n\nPuis le profil :\n\n```json\n{}\n```\n````\n\nIl est identique au fichier.",
+    "~~~~\n```\nJe peux aussi ouvrir la PR.\n```\n~~~~\nLe fichier est écrit.",
+  ]);
+});
+
 test("une question, une offre ou une attente en prose est refusee", () => {
   refuse(["On commite ?", "Je pousse maintenant ?\n\nLe reste est vert."], /question en prose/);
   refuse(

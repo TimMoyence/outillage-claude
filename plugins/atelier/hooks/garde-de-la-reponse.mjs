@@ -9,7 +9,7 @@ import { depotDe } from "./depots.mjs";
 import { annonceLivre, annonceUnVerdict, ETIQUETTE_DE_LA_GARDE, fichiersDuTour, livrerEnCours, tasklistsDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
 import { HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
 
-const CITATIONS = [/```[\s\S]*?```/g, /`[^`\n]*`/g, /"[^"\n]*"/g, /^>.*$/gm];
+const CITATIONS = [/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[`~]*[ \t]*$/gm, /```[\s\S]*?```/g,/`[^`\n]*`/g, /"[^"\n]*"/g, /^>.*$/gm];
 const GUILLEMETS = [
   ["«", "»"],
   ["“", "”"],
