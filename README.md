@@ -1,6 +1,6 @@
 # outillage-claude
 
-A Claude Code marketplace with one plugin, **atelier**. Every behaviour is proven by a test the agent saw red. A second, read-only agent tries to refute it. Hooks refuse the moves that already cost dearly.
+A Claude Code marketplace with one plugin, **counterproof**. Every behaviour is proven by a test the agent saw red. A second, read-only agent tries to refute it. Hooks refuse the moves that already cost dearly.
 
 > The product decides. The test records it. The counter-proof confirms it. The breaker contradicts it.
 
@@ -8,16 +8,16 @@ A Claude Code marketplace with one plugin, **atelier**. Every behaviour is prove
 
 ```text
 /plugin marketplace add TimMoyence/outillage-claude
-/plugin install atelier@outillage
+/plugin install counterproof@outillage
 ```
 
 Then, in each repository:
 
 ```text
-/atelier:init
+/counterproof:init
 ```
 
-`init` reads the repository's manifests, scripts, CI and hooks. It proposes the targeted commands, the typecheck, the long passages and the Docker and migration settings, runs each command once to prove it, and writes `.claude/atelier.json` and `.claude/livrer.md`. These files are committed, so the whole team shares them. `/atelier:init --verifier` later prints `DERIVE=0`, or each line where the profile no longer matches the code.
+`init` reads the repository's manifests, scripts, CI and hooks. It proposes the targeted commands, the typecheck, the long passages and the Docker and migration settings, runs each command once to prove it, and writes `.claude/counterproof.json` and `.claude/livrer.md`. These files are committed, so the whole team shares them. `/counterproof:init --verifier` later prints `DERIVE=0`, or each line where the profile no longer matches the code.
 
 ### Prerequisites
 
@@ -51,7 +51,7 @@ request ──► livrer: brainstorm, contract validated by the human
            final breaker on the diff ─► judge prints LIVRABLE ─► "## Delivered — <screen>"
 ```
 
-## What atelier contains
+## What counterproof contains
 
 | Piece | Role |
 |---|---|
@@ -62,22 +62,22 @@ request ──► livrer: brainstorm, contract validated by the human
 | skill `ranger` | Moves files of a TypeScript or Angular repository and rewrites every path that designates them. |
 | skill `memoire` | Convention and checker for Claude Code's memory notebooks. |
 | agent `breaker` | Looks for the smallest counterexample, in contract, step, batch or journey mode. A hook keeps it read-only. |
-| hook `reprise` (SessionStart) | Injects the working rules, names the human who decides, re-injects the open task lists after a compaction or a crash, offers `/atelier:init`. |
+| hook `reprise` (SessionStart) | Injects the working rules, names the human who decides, re-injects the open task lists after a compaction or a crash, offers `/counterproof:init`. |
 | hook `garde-du-shell` (PreToolUse) | Refuses, naming the form that passes: a verdict read behind a pipe, a full suite outside a commit, a heredoc feeding an interpreter, `sed -i`, `git add -A` on a shared tree, a push or merge without the human's request, a Docker volume prune, and more. |
 | hook `garde-de-la-reponse` (Stop) | Refuses an end of turn that asks a question in prose, makes an offer, files a red under someone else's name or claims without measuring, in English or French. It also refuses a `## Delivered` report that the judge does not carry. |
 
 ## Rules and settings
 
-The ten working rules live in [`plugins/atelier/rules.md`](plugins/atelier/rules.md) and are injected at session start. Your own `CLAUDE.md` overrides them where it says otherwise. Claude answers in your language; the skills and the guards' messages are in English.
+The ten working rules live in [`plugins/counterproof/rules.md`](plugins/counterproof/rules.md) and are injected at session start. Your own `CLAUDE.md` overrides them where it says otherwise. Claude answers in your language; the skills and the guards' messages are in English.
 
-On first run, the plugin creates `atelier.json` in its data folder (`~/.claude/plugins/data/atelier-outillage/`), outside any repository:
+On first run, the plugin creates `counterproof.json` in its data folder (`~/.claude/plugins/data/counterproof-outillage/`), outside any repository:
 
 ```json
 { "humain": "Ada", "profils": {}, "reglesDesactivees": [6] }
 ```
 
 - `humain`: the person who decides the product and approves push, PR and merge, taken from `git config user.name`.
-- `profils`: per-repository profiles kept on this machine. The versioned `.claude/atelier.json` takes precedence.
+- `profils`: per-repository profiles kept on this machine. The versioned `.claude/counterproof.json` takes precedence.
 - `reglesDesactivees`: the numbers of the rules not to inject.
 
 The setting keys and the code's identifiers are in French, the author's language.

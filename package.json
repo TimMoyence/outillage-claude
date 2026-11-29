@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "npm run test:unitaire && npm run test:evals",
-    "test:unitaire": "node --test plugins/atelier/hooks/*.test.mjs plugins/atelier/skills/*/scripts/*.test.mjs && claude plugin validate . --strict",
-    "test:evals": "claude plugin eval plugins/atelier --scaffold --trust-plugin --allow-real-servers --allow-tools Write Edit Bash 'mcp__plugin_atelier_gitnexus__*' --concurrency 3 --judge-model sonnet --threshold 0.67 --max-cost-usd 25 --no-publish"
+    "test:unitaire": "node --test plugins/counterproof/hooks/*.test.mjs plugins/counterproof/mcp/*.test.mjs plugins/counterproof/skills/*/scripts/*.test.mjs && claude plugin validate . --strict",
+    "test:evals": "claude plugin eval plugins/counterproof --scaffold --trust-plugin --allow-real-servers --allow-tools Write Edit Bash 'mcp__plugin_counterproof_gitnexus__*' --concurrency 3 --judge-model sonnet --threshold 0.67 --max-cost-usd 25 --no-publish"
   }
 }

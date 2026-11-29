@@ -4,8 +4,8 @@
   "owner": { "name": "Tim Moyence" },
   "plugins": [
     {
-      "name": "atelier",
-      "source": "./plugins/atelier",
+      "name": "counterproof",
+      "source": "./plugins/counterproof",
       "description": "init, livrer, cartographier, publier, breaker, guards, ranger, memoire"
     }
   ]

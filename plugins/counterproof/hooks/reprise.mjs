@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { lotsDe, phaseDuLot, prochaineDu } from "../skills/livrer/scripts/etat-du-lot.mjs";
+import { depotDe } from "./depots.mjs";
+import { tasklistsDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
+import { lanceDirectement } from "./lancement.mjs";
+import { initialiserLesReglages, reglagesDe } from "./reglages.mjs";
+
+const lotsDu = (chemin) => {
+  try {
+    return lotsDe(chemin);
+  } catch {
+    return [];
+  }
+};
+
+const lister = (dossier) => {
+  try {
+    return readdirSync(dossier).filter((fichier) => fichier.endsWith(".tasklist.json"));
+  } catch {
+    return [];
+  }
+};
+
+const dossiersDeLivrer = (racine) => {
+  try {
+    return readFileSync(join(racine, ".claude", "livrer.md"), "utf8")
+      .split("\n")
+      .filter((ligne) => /task ?list/i.test(ligne))
+      .flatMap((ligne) => [...ligne.matchAll(/`([^`\s]+\/)`/g)].map(([, dossier]) => resolve(racine, dossier)));
+  } catch {
+    return [];
+  }
+};
+
+const depotsVoisinsPlusLongs = (parent, nom) => {
+  try {
+    return readdirSync(parent, { withFileTypes: true })
+      .filter((entree) => entree.isDirectory() && entree.name.startsWith(`${nom}-`))
+      .map((entree) => entree.name);
+  } catch {
+    return [];
+  }
+};
+
+const tasklistsOuvertes = (racine, nom) => {
+  if (!nom) return [];
+  const parent = dirname(racine);
+  const voisins = depotsVoisinsPlusLongs(parent, nom);
+  const duDepot = (fichier) => (lot) => (lot.depot ? lot.depot === nom : !voisins.some((voisin) => fichier.startsWith(`${voisin}-`)));
+  const candidats = [
+    ...lister(parent)
+      .filter((fichier) => fichier.startsWith(`${nom}-`))
+      .map((fichier) => ({ chemin: join(parent, fichier), garde: duDepot(fichier) })),
+    ...dossiersDeLivrer(racine).flatMap((dossier) => lister(dossier).map((fichier) => ({ chemin: join(dossier, fichier), garde: () => true }))),
+  ];
+  return candidats
+    .sort((a, b) => a.chemin.localeCompare(b.chemin))
+    .flatMap(({ chemin, garde }) => lotsDu(chemin).filter(garde).map((lot) => `- ${chemin} · lot ${lot.lot} (${lot.mode}) · ${phaseDuLot(lot)}`));
+};
+
+const grapheDu = (racine) => {
+  let statut;
+  try {
+    statut = JSON.parse(spawnSync("gitnexus", ["status", "--json"], { cwd: racine, encoding: "utf8", timeout: 5000 }).stdout);
+  } catch {
+    return [];
+  }
+  if (!statut?.status) return [];
+  const derive =
+    statut.contentDrift?.status === "drifted"
+      ? `, ${Object.values(statut.contentDrift.counts ?? {}).reduce((somme, n) => somme + n, 0)} files modified since the index`
+      : "";
+  const etat =
+    statut.status === "up-to-date"
+      ? "up to date"
+      : `behind (indexed at ${statut.index?.commit?.slice(0, 7)}, HEAD ${statut.current?.commit?.slice(0, 7)}${derive}): \`gitnexus analyze --index-only --embeddings 0\` runs in the background before the first search`;
+  return [
+    `GitNexus graph of the repository ${etat}. Every code search goes through the gitnexus MCP first, repo="${racine}": query to find by meaning what already exists, context to locate a symbol, impact before modifying it, detect_changes on a diff. Grep and Read come next, for the detail.`,
+  ];
+};
+
+const REGLES = fileURLToPath(new URL("../rules.md", import.meta.url));
+
+const reglesPour = (humain, desactivees) =>
+  readFileSync(REGLES, "utf8")
+    .replaceAll("{human}", humain)
+    .split("\n")
+    .filter((ligne) => !desactivees.includes(Number(/^(\d+)\. /.exec(ligne)?.[1])))
+    .join("\n")
+    .trim();
+
+export const contexteDeReprise = (racine, nom, humain) => {
+  const tete = [`${humain} is the human who decides the product and approves push, PR and merge.`, ...grapheDu(racine)].join("\n");
+  const lignes = tasklistsOuvertes(racine, nom);
+  return lignes.length === 0
+    ? tete
+    : `${tete}\nOpen livrer task lists for the repository ${nom}. A delivered task list is deleted by the end-of-turn guard; these are not yet, and an answer about one of them names it by its path:\n${lignes.join("\n")}`;
+};
+
+function reprendre() {
+  try {
+    const entree = JSON.parse(readFileSync(0, "utf8") || "{}");
+    initialiserLesReglages();
+    const reglages = reglagesDe();
+    const { racine, nom } = depotDe(entree.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), reglages.profils);
+    const tenues = entree.source === "compact" ? tasklistsDeLaSession(transcriptionDe(entree), racine) : [];
+    const steps = tenues.map((chemin) => `${chemin}\n${lotsDu(chemin).map(prochaineDu).join("\n")}`);
+    const additionalContext = [
+      reglesPour(reglages.humain, reglages.reglesDesactivees),
+      contexteDeReprise(racine, nom, reglages.humain),
+      ...(steps.length === 0 ? [] : [`Current step of the task lists this session held before the compaction, as \`ETAT <task list> --prochaine\` returns it:\n${steps.join("\n")}`]),
+      ...(nom === null || existsSync(join(racine, ".claude", "counterproof.json"))
+        ? []
+        : ["This repository has no counterproof profile yet (`.claude/counterproof.json`): `/counterproof:init` detects its commands and writes it."]),
+    ].join("\n");
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }));
+  } catch (panne) {
+    process.stderr.write(`[reprise] failure, session opened without resumption: ${panne}\n`);
+  }
+}
+
+if (lanceDirectement(import.meta.url)) {
+  reprendre();
+}

@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "gitnexus": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/gitnexus.mjs"] }
+  }
+}

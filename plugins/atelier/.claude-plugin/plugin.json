@@ -1,9 +1,0 @@
-{
-  "name": "atelier",
-  "version": "3.0.0",
-  "description": "Proven delivery for Claude Code: every behaviour starts with a test seen red and confirmed by a counter-proof, a read-only breaker agent tries to refute it, and hooks refuse the shell moves and the answers that already cost dearly. Skills init, livrer, cartographier, publier, ranger and memoire.",
-  "author": { "name": "Tim Moyence" },
-  "repository": "https://github.com/TimMoyence/outillage-claude",
-  "license": "MIT",
-  "keywords": ["tdd", "delivery", "hooks", "guardrails", "code-review", "counter-proof", "breaker"]
-}
