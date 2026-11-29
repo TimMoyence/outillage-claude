@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { contenus, depot, ranger } from "./depot-de-test.mjs";
+import { contenus, depot, ranger } from "./depot.support.mjs";
 
 test("RNG-01 · styleUrls suit chacune de ses feuilles quand le composant bouge seul", () => {
   const racine = depot({

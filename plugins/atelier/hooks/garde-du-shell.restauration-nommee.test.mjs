@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { depotGit, git, jugeDepuis } from "./essais-de-la-garde.mjs";
 
-const FORME = "un fichier suivi absent de l'arbre se rend, fichier par fichier, par `git restore --source=HEAD --staged --worktree -- <f>`";
+const FORME = "a tracked file missing from the tree is restored, file by file, with `git restore --source=HEAD --staged --worktree -- <f>`";
 
 test("LEC-4.5 · le refus d'une restauration nomme la forme qui rend un fichier absent", () => {
   const seul = depotGit({ "a.md": "a\n", "specs/c.md": "c\n" });

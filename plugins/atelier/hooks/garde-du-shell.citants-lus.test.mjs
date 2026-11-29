@@ -23,5 +23,5 @@ test("LEC-4.3 · CITANTS_LUS égal au compte lève le refus, un autre compte le 
   ])
     assert.equal(dans(commande), refus, `${commande} a franchi le garde`);
   assert.equal(dans("CITANTS_LUS=2 git commit -a -F m -- docs/a.md"), dans("git commit -a -F m -- docs/a.md"));
-  assert.match(dans("cd /nexiste/pas; CITANTS_LUS=2 git commit -F m -- docs/a.md") ?? "", /^le dossier où ce git s'exécute ne se lit pas/);
+  assert.match(dans("cd /nexiste/pas; CITANTS_LUS=2 git commit -F m -- docs/a.md") ?? "", /^the folder this git runs in cannot be read/);
 });

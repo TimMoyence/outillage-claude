@@ -23,7 +23,7 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/fin-de-tour.mjs\"",
             "timeout": 300,
-            "statusMessage": "Fin de tour : juge du dépôt sur les fichiers écrits…"
+            "statusMessage": "End of turn: the repository's judge on the written files…"
           }
         ]
       }
@@ -35,7 +35,7 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/fin-de-tour.mjs\"",
             "timeout": 300,
-            "statusMessage": "Fin de tour : juge du dépôt sur les fichiers écrits…"
+            "statusMessage": "End of turn: the repository's judge on the written files…"
           }
         ]
       }

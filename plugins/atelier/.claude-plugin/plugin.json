@@ -1,9 +1,9 @@
 {
   "name": "atelier",
-  "version": "2.4.0",
-  "description": "Méthode de livraison prouvée (skills livrer, cartographier et publier), agent breaker en lecture seule, gardes du shell, de la réponse et de reprise, skills ranger et memoire, skills GitNexus.",
+  "version": "3.0.0",
+  "description": "Proven delivery for Claude Code: every behaviour starts with a test seen red and confirmed by a counter-proof, a read-only breaker agent tries to refute it, and hooks refuse the shell moves and the answers that already cost dearly. Skills init, livrer, cartographier, publier, ranger and memoire.",
   "author": { "name": "Tim Moyence" },
   "repository": "https://github.com/TimMoyence/outillage-claude",
-  "license": "MIT AND PolyForm-Noncommercial-1.0.0",
-  "keywords": ["tdd", "livraison", "hooks", "breaker", "contre-preuve"]
+  "license": "MIT",
+  "keywords": ["tdd", "delivery", "hooks", "guardrails", "code-review", "counter-proof", "breaker"]
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { lotsDe, phaseDuLot, prochaineDu } from "../skills/livrer/scripts/etat-du-lot.mjs";
 import { depotDe } from "./depots.mjs";
@@ -72,23 +73,33 @@ const grapheDu = (racine) => {
   if (!statut?.status) return [];
   const derive =
     statut.contentDrift?.status === "drifted"
-      ? `, ${Object.values(statut.contentDrift.counts ?? {}).reduce((somme, n) => somme + n, 0)} fichiers modifiés depuis l'index`
+      ? `, ${Object.values(statut.contentDrift.counts ?? {}).reduce((somme, n) => somme + n, 0)} files modified since the index`
       : "";
   const etat =
     statut.status === "up-to-date"
-      ? "à jour"
-      : `en retard (indexé à ${statut.index?.commit?.slice(0, 7)}, HEAD ${statut.current?.commit?.slice(0, 7)}${derive}) : \`gitnexus analyze --index-only --embeddings 0\` part en arrière-plan avant la première recherche`;
+      ? "up to date"
+      : `behind (indexed at ${statut.index?.commit?.slice(0, 7)}, HEAD ${statut.current?.commit?.slice(0, 7)}${derive}): \`gitnexus analyze --index-only --embeddings 0\` runs in the background before the first search`;
   return [
-    `Graphe GitNexus du dépôt ${etat}. Toute recherche de code passe d'abord par le MCP gitnexus, repo="${racine}" : query pour trouver par le sens ce qui existe déjà, context pour situer un symbole, impact avant de le modifier, detect_changes sur un diff. Grep et Read viennent ensuite, pour le détail.`,
+    `GitNexus graph of the repository ${etat}. Every code search goes through the gitnexus MCP first, repo="${racine}": query to find by meaning what already exists, context to locate a symbol, impact before modifying it, detect_changes on a diff. Grep and Read come next, for the detail.`,
   ];
 };
 
+const REGLES = fileURLToPath(new URL("../rules.md", import.meta.url));
+
+const reglesPour = (humain, desactivees) =>
+  readFileSync(REGLES, "utf8")
+    .replaceAll("{human}", humain)
+    .split("\n")
+    .filter((ligne) => !desactivees.includes(Number(/^(\d+)\. /.exec(ligne)?.[1])))
+    .join("\n")
+    .trim();
+
 export const contexteDeReprise = (racine, nom, humain) => {
-  const tete = [`${humain} est l'humain qui décide du produit et valide push, PR et merge.`, ...grapheDu(racine)].join("\n");
+  const tete = [`${humain} is the human who decides the product and approves push, PR and merge.`, ...grapheDu(racine)].join("\n");
   const lignes = tasklistsOuvertes(racine, nom);
   return lignes.length === 0
     ? tete
-    : `${tete}\nTask lists livrer ouvertes pour le dépôt ${nom}. Une task list livrée est supprimée par la garde de fin de tour ; celles-ci ne le sont pas encore, et une réponse sur l'une d'elles la nomme par son chemin :\n${lignes.join("\n")}`;
+    : `${tete}\nOpen livrer task lists for the repository ${nom}. A delivered task list is deleted by the end-of-turn guard; these are not yet, and an answer about one of them names it by its path:\n${lignes.join("\n")}`;
 };
 
 function reprendre() {
@@ -100,12 +111,16 @@ function reprendre() {
     const tenues = entree.source === "compact" ? tasklistsDeLaSession(transcriptionDe(entree), racine) : [];
     const steps = tenues.map((chemin) => `${chemin}\n${lotsDu(chemin).map(prochaineDu).join("\n")}`);
     const additionalContext = [
+      reglesPour(reglages.humain, reglages.reglesDesactivees),
       contexteDeReprise(racine, nom, reglages.humain),
-      ...(steps.length === 0 ? [] : [`Step en cours des task lists que cette session tenait avant la compaction, telle que \`ETAT <task list> --prochaine\` la rend :\n${steps.join("\n")}`]),
+      ...(steps.length === 0 ? [] : [`Current step of the task lists this session held before the compaction, as \`ETAT <task list> --prochaine\` returns it:\n${steps.join("\n")}`]),
+      ...(nom === null || existsSync(join(racine, ".claude", "atelier.json"))
+        ? []
+        : ["This repository has no atelier profile yet (`.claude/atelier.json`): `/atelier:init` detects its commands and writes it."]),
     ].join("\n");
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }));
   } catch (panne) {
-    process.stderr.write(`[reprise] panne, session ouverte sans reprise : ${panne}\n`);
+    process.stderr.write(`[reprise] failure, session opened without resumption: ${panne}\n`);
   }
 }
 

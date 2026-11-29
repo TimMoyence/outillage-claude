@@ -37,11 +37,11 @@ test("un dépôt dont le nom porte un tiret bas se retrouve", () => {
 test("un chemin qui n'existe nulle part reste refusé", () => {
   const { code, texte } = verifierUnCarnetQuiCite("`src/absent.ts`");
   assert.equal(code, 1);
-  assert.match(texte, /CHEMIN ABSENT dans fiche\.md : src\/absent\.ts/);
+  assert.match(texte, /MISSING PATH in fiche\.md: src\/absent\.ts/);
 });
 
 test("un numéro de ligne sans dossier est refusé", () => {
   const { code, texte } = verifierUnCarnetQuiCite("`a.ts:31`");
   assert.equal(code, 1);
-  assert.match(texte, /NUMÉRO DE LIGNE dans fiche\.md : a\.ts:31/);
+  assert.match(texte, /LINE NUMBER in fiche\.md: a\.ts:31/);
 });

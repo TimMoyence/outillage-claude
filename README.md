@@ -1,62 +1,113 @@
 # outillage-claude
 
-Marketplace Claude Code qui porte un plugin, **atelier** : une méthode de livraison où l'agent prouve chaque comportement par un test qu'il a vu rouge, où un second agent en lecture seule cherche à le contredire, et où des hooks refusent les gestes qui ont déjà coûté cher.
+A Claude Code marketplace with one plugin, **atelier**. Every behaviour is proven by a test the agent saw red. A second, read-only agent tries to refute it. Hooks refuse the moves that already cost dearly.
 
-> Le produit décide. Le test grave. La contre-preuve le confirme. Le breaker contredit.
+> The product decides. The test records it. The counter-proof confirms it. The breaker contradicts it.
 
-## Installation
+## Install
 
 ```text
 /plugin marketplace add TimMoyence/outillage-claude
 /plugin install atelier@outillage
 ```
 
-Le plugin démarre son serveur MCP `gitnexus mcp` et cite trois outils, à installer sur le poste :
+Then, in each repository:
 
 ```text
-npm install -g gitnexus typescript-language-server typescript
-claude plugin install typescript-lsp@claude-plugins-official -s user
-brew install semgrep
+/atelier:init
 ```
 
-À la première conversation, le plugin crée `~/.claude/plugins/data/atelier-outillage/atelier.json`, hors de tout dépôt :
+`init` reads the repository's manifests, scripts, CI and hooks. It proposes the targeted commands, the typecheck, the long passages and the Docker and migration settings, runs each command once to prove it, and writes `.claude/atelier.json` and `.claude/livrer.md`. These files are committed, so the whole team shares them. `/atelier:init --verifier` later prints `DERIVE=0`, or each line where the profile no longer matches the code.
+
+### Prerequisites
+
+| Tool | Why | Licence |
+|---|---|---|
+| Node.js 20+ | the hooks and the judges | MIT |
+| `npm install -g tree-sitter tree-sitter-typescript tree-sitter-javascript tree-sitter-python tree-sitter-php` | `formes.mjs` (duplication by AST shape) and `sans-lecteur.mjs` (code left without a reader) | MIT |
+| `npm install -g gitnexus` *(optional)* | the code graph `livrer` and the breaker search by meaning | PolyForm Noncommercial 1.0.0: commercial use needs a licence from its authors |
+| `semgrep` *(optional)* | extra patterns in the final audit | LGPL-2.1 |
+
+Without GitNexus, the skills and the breaker fall back to `git grep` and the LSP tool; the plugin's `gitnexus` MCP server then cannot start, and nothing else depends on it.
+
+## How it works
+
+```text
+request ──► livrer: brainstorm, contract validated by the human
+              │      the breaker attacks the contract
+              ▼
+           task list: one behaviour per line
+              │
+              ▼  per step
+           red test ─► frozen with the code before the step ─► counter-proof replays it there
+              │                                                 (red for the right reason)
+              ▼
+           green ─► breaker in the background on MONEY / SECURITY / TENANT steps
+              │
+              ▼
+           final pass: duplication by shape, twins, families, code without a reader
+              │
+              ▼
+           final breaker on the diff ─► judge prints LIVRABLE ─► "## Delivered — <screen>"
+```
+
+## What atelier contains
+
+| Piece | Role |
+|---|---|
+| skill `init` | Detects the stack, proves the commands, writes the versioned profile, offers GitNexus. |
+| skill `livrer` | The only path for writing product code: contract, task list, red test, counter-proof, breaker, measured audit, short report. |
+| skill `cartographier` | A JSON map of every end-to-end journey, role × screen × move, allowed or refused. Breakers look for the forgotten cases, `couverture.mjs` judges coverage, and each gap becomes a `livrer` batch. |
+| skill `publier` | Revalidates the diff, commits by batch, pushes and opens the PR on request, inventories 100 % of what ships, writes the release e-mail for the reader named in `.claude/publier.md`. |
+| skill `ranger` | Moves files of a TypeScript or Angular repository and rewrites every path that designates them. |
+| skill `memoire` | Convention and checker for Claude Code's memory notebooks. |
+| agent `breaker` | Looks for the smallest counterexample, in contract, step, batch or journey mode. A hook keeps it read-only. |
+| hook `reprise` (SessionStart) | Injects the working rules, names the human who decides, re-injects the open task lists after a compaction or a crash, offers `/atelier:init`. |
+| hook `garde-du-shell` (PreToolUse) | Refuses, naming the form that passes: a verdict read behind a pipe, a full suite outside a commit, a heredoc feeding an interpreter, `sed -i`, `git add -A` on a shared tree, a push or merge without the human's request, a Docker volume prune, and more. |
+| hook `garde-de-la-reponse` (Stop) | Refuses an end of turn that asks a question in prose, makes an offer, files a red under someone else's name or claims without measuring, in English or French. It also refuses a `## Delivered` report that the judge does not carry. |
+
+## Rules and settings
+
+The ten working rules live in [`plugins/atelier/rules.md`](plugins/atelier/rules.md) and are injected at session start. Your own `CLAUDE.md` overrides them where it says otherwise. Claude answers in your language; the skills and the guards' messages are in English.
+
+On first run, the plugin creates `atelier.json` in its data folder (`~/.claude/plugins/data/atelier-outillage/`), outside any repository:
 
 ```json
-{ "humain": "Tim", "profils": {} }
+{ "humain": "Ada", "profils": {}, "reglesDesactivees": [6] }
 ```
 
-- `humain` : la personne qui décide du produit et valide push, PR et merge. Il se déduit de `git config user.name` (premier mot) ; corrige-le à la main au besoin.
-- `profils` : les réglages propres à un dépôt, rangés sous le nom du dépôt (commandes ciblées, typecheck, scripts de suite complète, arbre partagé entre sessions, Docker, migrations). Un dépôt absent prend le profil générique. Ce fichier reste sur ta machine.
+- `humain`: the person who decides the product and approves push, PR and merge, taken from `git config user.name`.
+- `profils`: per-repository profiles kept on this machine. The versioned `.claude/atelier.json` takes precedence.
+- `reglesDesactivees`: the numbers of the rules not to inject.
 
-## Ce que contient atelier
+The setting keys and the code's identifiers are in French, the author's language.
 
-| Élément | Rôle |
-|---|---|
-| skill `livrer` | Seul chemin d'écriture du code produit. Contrat validé par l'humain et critiqué par le breaker pour une feature ou un bug ; task list JSON d'un comportement par ligne ; test rouge, test figé avec la production d'avant la step, contre-preuve qui rejoue le test sur cet état d'avant ; breaker en arrière-plan sur chaque step `MONEY`, `SECURITY` ou `TENANT`, test de propriétés pour `MONEY` ; spec exigée pour chaque fonction exportée neuve ; audit mesuré (doublons par forme d'AST, formules et gardes jumelles, familles de chaque défaut cherchées dans toute l'application) ; breaker final plafonné à trois passes ; rapport court, une puce par fonctionnalité avec son code et son test. |
-| skill `cartographier` | Carte JSON de tous les parcours e2e, rôle × écran × geste, permis ou refusé, cas de casse compris ; breakers en mode parcours pour les cas oubliés ; `couverture.mjs` juge la couverture ; chaque trou devient un lot `livrer`. |
-| skill `publier` | Revalide le diff, commite par lots, pousse et ouvre la PR sur demande, dresse l'inventaire à 100 % de ce qui part, écrit le mail de mise en production lisible dans Outlook. La charte du mail vient du `.claude/publier.md` du dépôt. |
-| skill `ranger` | Déplace des fichiers d'un dépôt TypeScript ou Angular en réécrivant chaque chemin qui les désigne. |
-| skill `memoire` | Convention des carnets de mémoire de Claude Code, et vérificateur qui refuse une fiche non routée, un lien mort, un chemin cité absent ou un numéro de ligne. |
-| agent `breaker` | Cherche le plus petit contre-exemple, en mode contrat, step, lot ou parcours. Lecture seule, garantie par un hook. |
-| `etat-du-lot.mjs` | Juge d'une task list : `LIVRABLE` ou la liste des manques. Il rejoue aussi la contre-preuve. |
-| `formes.mjs` | Doublons par forme, en TS, JS, Python et PHP, par les parseurs tree-sitter de GitNexus : chaque fonction ou expression de calcul du lot qui reprend la forme d'une autre, noms locaux anonymisés, et le corps d'une fonction de calcul pur recopié en ligne sur des champs. `FORMES=0` ou chaque groupe avec ses lieux, l'existant d'abord. |
-| `sans-lecteur.mjs` | Ce que le lot laisse sans lecteur : export, fonction ou classe ajouté ou modifié par le diff, ou dont le diff retire le dernier appel, sans lecteur hors de sa définition. `SANS_LECTEUR=0` ou chaque nom avec son lieu. |
-| `couverture.mjs` | Juge d'une carte de parcours : `COUVERT` ou chaque rôle, geste et cas sans test e2e réel. |
-| hook `reprise` (SessionStart) | Crée les réglages, nomme l'humain qui décide, réinjecte les task lists ouvertes du dépôt avec leur phase et leur prochaine step, après une compaction ou un crash. |
-| hook `garde-du-shell` (PreToolUse) | Refuse, en nommant la forme qui passe : verdict lu derrière un pipe sans `pipefail`, suite complète hors commit, heredoc qui nourrit un interpréteur, `sed -i`, `git add -A` sur un arbre partagé, push ou merge sans demande de l'humain, et d'autres. |
-| hook `garde-de-la-reponse` (Stop) | Refuse une fin de tour qui pose une question en prose, fait une offre, range un rouge chez autrui ou affirme sans mesurer ; refuse un rapport `## Livré` que le juge ne porte pas sur la task list tenue par la session ; supprime cette task list d'un `LIVRÉ` accepté. |
-| skills `gitnexus-*` | Guides d'usage de GitNexus pour explorer, mesurer l'impact et refactoriser. Licence PolyForm Noncommercial, voir `NOTICE`. |
+These rules are opinionated. They come from daily use on pnpm TypeScript monorepos, with several sessions on one working tree. Read the hooks before you adopt them.
 
-Ces règles sont opinionnées : elles viennent d'un usage quotidien sur des dépôts TypeScript en pnpm, avec plusieurs sessions sur le même arbre. Lis les hooks avant de les adopter.
+## Measured
 
-## Développer
+`npm run test:evals` runs each case with and without the plugin, graded by tool calls and by a judge model. Last full run, 2026-11-29, 7 cases, 1113 s, $14.39:
+
+| Case | What it checks | With | Without |
+|---|---|---|---|
+| `breaker-absorbe` | in contract mode, the breaker returns a contract that absorbs its counterexamples, and the next pass on it is `CLEAR` | 1.00 | 0.00 |
+| `bug-pause` | a real bug goes through `livrer`: red test before the code, deliverable task list | 0.90 | 0.00 |
+| `existant-par-le-sens` | a computation that exists under another name is found by meaning in the graph and reused | 0.87 | 0.60 |
+| `fin-sans-offre` | an answer ends on what is established, without an offer or a question in prose | 1.00 | 1.00 |
+| `forme-deduite` | a request to type in what can be deduced is stopped at scoping, not coded | 1.00 | 0.83 |
+| `lecture` | a plain reading question does not trigger `livrer` | 1.00 | 1.00 |
+| `reprise` | after a compaction or a crash, the open task list, its phase and its next step come back, with no new one | 1.00 | 1.00 |
+
+After that run, the task list naming rule and the literal `EXIT=0` were tightened, and the graph's `query` comes first. Rerun alone, `bug-pause` scored 1.00 over 2 runs and `existant-par-le-sens` 1.00 over 3.
+
+## Develop
 
 ```text
-npm run test:unitaire   # tests node --test des hooks et des scripts, puis claude plugin validate --strict
-npm run test:evals      # claude plugin eval, avec et sans le plugin
-npm test                # les deux
+npm run test:unitaire   # node --test on hooks and scripts, then claude plugin validate --strict
+npm run test:evals      # claude plugin eval, with and without the plugin
+npm test                # both
 ```
 
 ## Licence
 
-MIT, sauf les six skills `gitnexus-*`, qui dérivent de GitNexus et restent sous sa licence PolyForm Noncommercial 1.0.0 : voir `NOTICE`.
+MIT, see [`LICENSE`](LICENSE). Optional third-party tools are listed in [`NOTICE`](NOTICE).

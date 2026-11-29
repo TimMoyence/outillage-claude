@@ -1,69 +1,69 @@
 ---
 name: cartographier
-description: Cartographier en e2e tous les parcours de l'application, rôle par rôle, écran par écran, geste par geste, jusqu'à 100 % des cas couverts par un test réel. À utiliser pour « cartographie les cas », « est-ce que tout le circuit utilisateur est valable », « liste les cas e2e », « quels boutons ne sont pas testés », « chemins non validés ». Lit le code produit sans l'écrire, écrit la carte JSON des cas hors du dépôt, fait chercher par des breakers en arrière-plan les cas qu'elle oublie, juge la couverture, puis découpe chaque trou en lots livrer. N'écrit aucun test ni code produit.
-argument-hint: "[zone ou rôle]"
+description: Map every journey of the application end to end, role by role, screen by screen, move by move, until 100 % of the cases are covered by a real test. Use for "map the cases", "is the whole user journey sound", "list the e2e cases", "which buttons are not tested", "unvalidated paths". Reads the product code without writing it, writes the JSON case map outside the repository, has background breakers look for the cases it forgets, judges the coverage, then cuts each gap into livrer batches. Writes no test and no product code.
+argument-hint: "[area or role]"
 ---
 
 # cartographier
 
-Tu dresses la carte des parcours : chaque rôle, sur chaque écran, devant chaque geste qu'il a le droit de faire ou non, avec ce que le produit doit rendre. `~/.claude/CLAUDE.md`, le `CLAUDE.md` du dépôt et son `.claude/livrer.md` s'appliquent. Tu n'écris ni test ni code produit : le seul fichier que tu écris est la carte, hors du dépôt, dans le dossier des task lists que fixe `.claude/livrer.md`, sinon `<dossier parent du dépôt>/<nom du dépôt>-parcours.cas.json`. Une carte ouverte se reprend, elle ne se recrée pas.
+You draw up the journey map: each role, on each screen, in front of each move it is or is not allowed to make, with what the product must return. The atelier rules of the session context, the repository's `CLAUDE.md` and its `.claude/livrer.md` apply. You write neither tests nor product code: the only file you write is the map, outside the repository, in the task list folder `.claude/livrer.md` sets, otherwise `<parent folder of the repository>/<repository name>-parcours.cas.json`. An open map is taken up, not recreated.
 
-## État au lancement
+## State at launch
 
 !`git rev-parse --short HEAD 2>/dev/null; git status --short 2>/dev/null | head -30; ls "$(dirname "$(git rev-parse --show-toplevel 2>/dev/null)")"/*.cas.json 2>/dev/null; true`
 
-## 1. Recenser la surface, par commande
+## 1. Inventory the surface, by command
 
-Chaque entrée porte son `fichier:ligne`, et chaque recensement sa commande avec son compte, jamais un souvenir. Le graphe recense d'abord, le `git grep` le recoupe : chaque appel du MCP gitnexus porte `repo`, la racine du dépôt, sur un index frais (la ligne du graphe du contexte de session). Un écart entre les deux comptes se lit avant d'écrire un cas.
+Each entry carries its `file:line`, and each inventory its command with its count, never a memory. The graph inventories first, `git grep` cross-checks it: each call to the gitnexus MCP carries `repo`, the repository root, on a fresh index (the graph line of the session context). A gap between the two counts is read before writing a case. Without GitNexus, `git grep` and the LSP tool inventory alone.
 
-- **Rôles** : chaque combinaison qui change un droit (rôle × type d'entreprise × profil), lue dans la source qui la tient (enum, garde de route, table des droits).
-- **Écrans** : chaque route du front, avec son titre de menu et sa garde.
-- **Gestes** : chaque élément actif de l'écran, états conditionnels compris : bouton, lien, champ saisi, envoi de formulaire, menu, onglet, téléversement, téléchargement. Recense-les par `git grep -n` des formes du framework (`(click)`, `<button`, `routerLink`, `formControlName`, `(ngSubmit)`, `onClick`, `href`), puis lis chaque gabarit : un bouton qui n'apparaît qu'à une condition se recense avec elle.
-- **Routes** : chaque route du back qu'un geste appelle, avec sa garde et ses rôles. `route_map` donne chaque route avec les composants qui l'appellent et le fichier qui la sert ; `context` sur le handler donne la garde qu'il traverse.
-- **e2e existants** : chaque titre de test e2e, et ce qu'il joue réellement (lu, pas déduit du titre).
+- **Roles**: each combination that changes a right (role × company type × profile), read in the source that holds it (enum, route guard, rights table).
+- **Screens**: each front-end route, with its menu title and its guard.
+- **Moves**: each active element of the screen, conditional states included: button, link, input field, form submit, menu, tab, upload, download. Inventory them with `git grep -n` of the framework's forms (`(click)`, `<button`, `routerLink`, `formControlName`, `(ngSubmit)`, `onClick`, `href`), then read each template: a button that only appears under a condition is inventoried with it.
+- **Routes**: each back-end route a move calls, with its guard and its roles. `route_map` gives each route with the components that call it and the file that serves it; `context` on the handler gives the guard it goes through.
+- **Existing e2e**: each e2e test title, and what it really plays (read, not inferred from the title).
 
-## 2. Écrire les cas
+## 2. Write the cases
 
 ```json
 {
-  "depot": "<nom du dépôt>",
-  "roles": ["expert · cabinet", "dirigeant · SAS"],
-  "ecrans": [{ "id": "E-dossier", "titre": "<titre de menu>", "source": "fichier:ligne",
-               "gestes": [{ "id": "G-dossier-valider", "libelle": "Valider", "source": "fichier:ligne" }] }],
-  "cas": [{ "id": "CAS-001", "role": "expert · cabinet", "ecran": "E-dossier", "geste": "G-dossier-valider",
-            "attendu": "autorise|refuse", "effet": "<le nombre, la phrase de refus ou le geste visible>",
-            "source": "fichier:ligne", "origine": "lecture|breaker", "e2e": "<chemin> :: CAS-001 · <titre>" }]
+  "depot": "<repository name>",
+  "roles": ["accountant · firm", "manager · company"],
+  "ecrans": [{ "id": "E-record", "titre": "<menu title>", "source": "file:line",
+               "gestes": [{ "id": "G-record-validate", "libelle": "Validate", "source": "file:line" }] }],
+  "cas": [{ "id": "CAS-001", "role": "accountant · firm", "ecran": "E-record", "geste": "G-record-validate",
+            "attendu": "autorise|refuse", "effet": "<the number, the refusal sentence or the visible move>",
+            "source": "file:line", "origine": "lecture|breaker", "e2e": "<path> :: CAS-001 · <title>" }]
 }
 ```
 
-- Chaque rôle a un cas sur chaque geste de chaque écran, permis ou refusé. Un cas `geste: null, attendu: "refuse"` dit que la garde de route ferme l'écran à ce rôle ; il couvre tous ses gestes, et sa `source` est cette garde.
-- Au-delà du geste nominal, chaque geste qui écrit reçoit ses cas de casse : saisie vide, zéro, négatif, trop longue, au mauvais format ou dans le mauvais champ ; double envoi, retour arrière, rechargement en cours de saisie, deux onglets, session expirée ; identifiant d'un autre dossier ou d'un autre tenant dans l'URL. L'`effet` dit ce que le produit doit rendre ; un plantage n'est jamais un effet.
-- `e2e` ne nomme qu'un test lu qui joue ce rôle, ce geste et cet effet, et dont le titre porte l'identifiant du cas ; sinon `null`.
-- Ce que l'écran rend ne se décide pas ici : un `attendu` que le code et ses tests ne tranchent pas part par `AskUserQuestion`, une question à la fois, recommandation en tête.
+- Each role has a case on each move of each screen, allowed or refused. A case `geste: null, attendu: "refuse"` says the route guard closes the screen to this role; it covers all its moves, and its `source` is that guard.
+- Beyond the nominal move, each move that writes gets its breaking cases: empty input, zero, negative, too long, wrong format or wrong field; double submit, going back, reload while typing, two tabs, expired session; another record's or another tenant's identifier in the URL. The `effet` says what the product must return; a crash is never an effect.
+- `e2e` only names a test that was read, that plays this role, this move and this effect, and whose title carries the case identifier; otherwise `null`.
+- What the screen returns is not decided here: an `attendu` that the code and its tests do not settle goes out through `AskUserQuestion`, one question at a time, recommendation first.
 
-## 3. Breakers en mode parcours
+## 3. Breakers in journey mode
 
-Dès que la carte d'un rôle est écrite, un `Agent(subagent_type: "atelier:breaker")` part en arrière-plan, en mode parcours, avec le chemin de la carte, ce rôle et ses écrans ; tu continues le rôle suivant pendant qu'il travaille. Chaque cas de son `absorption.tests` entre dans la carte, `origine: "breaker"`, et ses `questions` partent dans un seul `AskUserQuestion`. Un rôle se relance sur ce qu'il a ajouté jusqu'à une passe sans cas neuf ; à la troisième passe qui en trouve encore, la classe des cas restants part à l'humain par `AskUserQuestion`, et chaque cas que sa réponse tranche entre dans la carte, sans nouvelle passe.
+As soon as a role's map is written, an `Agent(subagent_type: "atelier:breaker")` runs in the background, in journey mode, with the map's path, this role and its screens; you go on with the next role while it works. Each case of its `absorption.tests` enters the map, `origine: "breaker"`, and its `questions` go out in a single `AskUserQuestion`. A role is rerun on what it added until a pass with no new case; at the third pass that still finds some, the class of remaining cases goes to the human through `AskUserQuestion`, and each case the answer settles enters the map, without a new pass.
 
-## 4. Juger la couverture
+## 4. Judge the coverage
 
-`node ${CLAUDE_PLUGIN_ROOT}/skills/cartographier/scripts/couverture.mjs <carte>`, joué depuis la racine du dépôt ou son dossier parent, rend `COUVERT` (exit 0) ou chaque manque : un rôle sans cas sur un geste, un cas sans e2e, un e2e absent ou dont le titre ne porte pas le cas, une référence inconnue, puis `couverture : n/m cas`. Cette sortie, recopiée, est la mesure du rapport.
+`node ${CLAUDE_PLUGIN_ROOT}/skills/cartographier/scripts/couverture.mjs <map>`, run from the repository root or its parent folder, returns `COUVERT` (exit 0) or each gap: a role with no case on a move, a case with no e2e, an e2e that is missing or whose title does not carry the case, an unknown reference, then `coverage: n/m cases`. That output, copied, is the report's measurement.
 
-## 5. Découper les trous en lots livrer
+## 5. Cut the gaps into livrer batches
 
-Les cas sans e2e, rangés par parcours, en lots de quinze au plus, chacun une demande `atelier:livrer` :
+The cases with no e2e, sorted by journey, in batches of fifteen at most, each one an `atelier:livrer` request:
 
-- `refactor: parcours <écran> (CAS-…)` quand le produit rend déjà l'`attendu` : l'e2e fige l'existant ;
-- `bug: <symptôme> (CAS-…)` quand il ne le rend pas : plantage, refus sans cause, valeur rangée au mauvais endroit, geste permis qu'il fallait refuser.
+- `refactor: journey <screen> (CAS-…)` when the product already returns the `attendu`: the e2e freezes what exists;
+- `bug: <symptom> (CAS-…)` when it does not: crash, refusal with no cause, value stored in the wrong place, move allowed that had to be refused.
 
-Chaque test que livrer écrit porte l'identifiant du cas dans son titre, et la carte reçoit son `e2e`. La carte vit jusqu'au `COUVERT`.
+Each test livrer writes carries the case identifier in its title, and the map receives its `e2e`. The map lives until `COUVERT`.
 
-## Rapport
+## Report
 
 ```text
-Carte      : <chemin> · <r> rôles · <e> écrans · <g> gestes · <n> cas (<b> venus du breaker)
-Recensés   : <commande → compte> pour chaque surface
-Couverture : <sortie de couverture.mjs> · EXIT=<n>
-Trous      : <CAS-… · ce qui casse, fichier:ligne> | aucun
-Lots       : <refactor|bug: … (CAS-…)> dans l'ordre où livrer les prend
+Map      : <path> · <r> roles · <e> screens · <g> moves · <n> cases (<b> from the breaker)
+Counted  : <command → count> for each surface
+Coverage : <output of couverture.mjs> · EXIT=<n>
+Gaps     : <CAS-… · what breaks, file:line> | none
+Batches  : <refactor|bug: … (CAS-…)> in the order livrer takes them
 ```

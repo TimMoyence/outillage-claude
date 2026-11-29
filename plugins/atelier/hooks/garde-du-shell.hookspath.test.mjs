@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { juge, passe } from "./essais-de-la-garde.mjs";
 
 const REFUS =
-  "les hooks du dépôt ne se contournent jamais (`--no-verify`, `-n`, `HUSKY`, `LEFTHOOK*`, `SKIP_PRE_*`, `SKIP`, `GIT_CONFIG_*`, l'écriture de `core.hooksPath`, la section `core` retirée ou renommée) : " +
-  "un rouge du pre-commit ou du pre-push se corrige. La lecture passe : `git config --get core.hooksPath`.";
+  "the repository's hooks are never bypassed (`--no-verify`, `-n`, `HUSKY`, `LEFTHOOK*`, `SKIP_PRE_*`, `SKIP`, `GIT_CONFIG_*`, writing `core.hooksPath`, the `core` section removed or renamed): " +
+  "a pre-commit or pre-push red gets fixed. Reading passes: `git config --get core.hooksPath`.";
 
 test("LEC-2 · lire core.hooksPath passe, l'écrire reste refusé", () => {
   passe([

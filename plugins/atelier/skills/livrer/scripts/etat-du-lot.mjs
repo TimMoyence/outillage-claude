@@ -47,8 +47,8 @@ export const griefsDuContrat = ({ mode, contrat }) =>
   !MODES_A_CONTRAT.includes(mode)
     ? []
     : [
-        ...(contrat?.valide ? [] : ["contrat non validé par l'humain (cadrage)"]),
-        ...(critiqueClose(contrat?.critique, contrat?.critique?.passes, PLAFOND_DU_CONTRAT) ? [] : ["contrat non critiqué CLEAR par le breaker en mode contrat, ni arbitré par l'humain"]),
+        ...(contrat?.valide ? [] : ["contract not validated by the human (scoping)"]),
+        ...(critiqueClose(contrat?.critique, contrat?.critique?.passes, PLAFOND_DU_CONTRAT) ? [] : ["contract not criticised CLEAR by the breaker in contract mode, nor arbitrated by the human"]),
       ];
 
 const EN_TETE = "^[\\s>❯×✖]*";
@@ -67,9 +67,9 @@ const ASSERTION = new RegExp(
 export const causeDuRouge = (journal) => (CHARGEMENT.test(journal) ? "chargement" : ASSERTION.test(journal) ? "assertion" : "inconnue");
 
 const ecartALAttendu = (mode, { exit, cause }) => {
-  if (mode === "refactor") return exit === 0 ? null : "la contre-preuve rougit sur la base, le test ne fige pas l'existant";
-  if (exit === 0) return "la contre-preuve passe sans le code de la step, le test ne prouve pas la règle";
-  return cause === "chargement" ? "la contre-preuve rougit au chargement, pas sur l'assertion de la règle" : null;
+  if (mode === "refactor") return exit === 0 ? null : "the counter-proof fails on the base, the test does not freeze what exists";
+  if (exit === 0) return "the counter-proof passes without the step's code, the test does not prove the rule";
+  return cause === "chargement" ? "the counter-proof fails at loading, not on the rule's assertion" : null;
 };
 
 const geleeSousLaV2 = (step) => !Object.hasOwn(step, "avant") && !step.contre_preuve;
@@ -77,11 +77,11 @@ const geleeSousLaV2 = (step) => !Object.hasOwn(step, "avant") && !step.contre_pr
 const griefsDeLaContrePreuve = (step, mode, racine) => {
   if ((step.prod ?? []).length === 0 || geleeSousLaV2(step)) return [];
   const { contre_preuve: contrePreuve } = step;
-  if (!contrePreuve) return [`${step.id} sans contre-preuve (ETAT <task list> --contre-preuve ${step.id})`];
+  if (!contrePreuve) return [`${step.id} without counter-proof (ETAT <task list> --contre-preuve ${step.id})`];
   const ecart = ecartALAttendu(mode, contrePreuve);
   return [
-    ...(ecart === null ? [] : [`${step.id} : ${ecart}`]),
-    ...(contrePreuve.empreinte === empreinteDeLaStep(step, racine) ? [] : [`${step.id} a bougé depuis sa contre-preuve`]),
+    ...(ecart === null ? [] : [`${step.id}: ${ecart}`]),
+    ...(contrePreuve.empreinte === empreinteDeLaStep(step, racine) ? [] : [`${step.id} moved since its counter-proof`]),
   ];
 };
 
@@ -96,15 +96,15 @@ const griefsDesRisques = (step, racine) => {
     ...(!risques.includes("MONEY")
       ? []
       : !proprietes
-        ? [`${nommes} sans test de propriétés (fast-check) : bornes, zéro, arrondis, sommes qui se recoupent`]
+        ? [`${nommes} without a property test (fast-check): bounds, zero, rounding, sums that cross-check`]
         : PROPRIETE.test(contenuDe(racine, proprietes))
           ? []
-          : [`${step.id} : ${proprietes} ne contient aucune propriété (fast-check)`]),
+          : [`${step.id}: ${proprietes} contains no property (fast-check)`]),
     ...(step.breaker?.status !== "CLEAR"
-      ? [`${nommes} sans breaker CLEAR sur la step`]
+      ? [`${nommes} without a breaker CLEAR on the step`]
       : step.breaker.empreinte === empreinteDeLaStep(step, racine)
         ? []
-        : [`${step.id} a bougé depuis le CLEAR de son breaker`]),
+        : [`${step.id} moved since its breaker's CLEAR`]),
   ];
 };
 
@@ -145,18 +145,20 @@ const griefsDesSpecs = (step, tests, racine, tasklist) =>
     const anciennes = fonctionsExportees(contenuDAvant(tasklist, avant)?.toString("utf8") ?? "");
     return [...fonctionsExportees(contenuDe(racine, fichier))]
       .filter((nom) => !anciennes.has(nom) && !appelee(nom, tests))
-      .map((nom) => `${step.id} : fonction neuve ${nom} (${fichier}) sans spec qui l'appelle : une petite spec ferme ses cas limites`);
+      .map((nom) => `${step.id}: new function ${nom} (${fichier}) without a spec that calls it: a small spec closes its edge cases`);
   });
 
+const SANS_ETAT = "no state";
+
 const griefsDeLaStep = (step, mode, racine, tests, tasklist) => {
-  if (step.etat !== "vert") return [`${step.id} ${step.etat ?? "sans état"}`];
+  if (step.etat !== "vert") return [`${step.id} ${step.etat ?? SANS_ETAT}`];
   return [
-    ...(preuveEcrite(step.preuve) ? [] : [`${step.id} vert sans preuve`]),
+    ...(preuveEcrite(step.preuve) ? [] : [`${step.id} vert without evidence`]),
     ...(!step.sha_test
-      ? [`${step.id} sans sha_test`]
+      ? [`${step.id} without sha_test`]
       : step.sha_test === empreinteDuFichier(racine, cheminDe(step.test))
         ? []
-        : [`${step.id} : le test a bougé depuis son gel`]),
+        : [`${step.id}: the test moved since its freeze`]),
     ...griefsDeLaContrePreuve(step, mode, racine),
     ...griefsDesRisques(step, racine),
     ...griefsDesSpecs(step, tests, racine, tasklist),
@@ -167,12 +169,12 @@ const griefsDeLaFin = (lot, racine) => {
   const { audit, breaker, passes } = lot.final ?? {};
   const manquants = AUDIT.filter((champ) => !audit?.[champ]);
   return [
-    ...(manquants.length === 0 ? [] : [`audit incomplet : ${manquants.join(", ")}`]),
+    ...(manquants.length === 0 ? [] : [`incomplete audit: ${manquants.join(", ")}`]),
     ...(!critiqueClose(breaker, passes, PLAFOND_DU_LOT)
-      ? ["breaker sans CLEAR sur l'état final, ni arbitrage de l'humain"]
+      ? ["breaker without CLEAR on the final state, nor the human's arbitration"]
       : breaker.empreinte === empreinteDuLot(lot, racine)
         ? []
-        : ["le lot a bougé depuis le jugement du breaker : relance-le sur le delta"]),
+        : ["the batch moved since the breaker's judgement: rerun it on the delta"]),
   ];
 };
 
@@ -180,7 +182,7 @@ export const griefsDuLivrable = (lot, racine, tasklist) => {
   const tests = testsDuLot(lot, racine);
   return [
     ...griefsDuContrat(lot),
-    ...((lot.steps ?? []).length === 0 ? ["aucune step"] : lot.steps.flatMap((step) => griefsDeLaStep(step, lot.mode, racine, tests, tasklist))),
+    ...((lot.steps ?? []).length === 0 ? ["no step"] : lot.steps.flatMap((step) => griefsDeLaStep(step, lot.mode, racine, tests, tasklist))),
     ...griefsDeLaFin(lot, racine),
   ];
 };
@@ -188,10 +190,10 @@ export const griefsDuLivrable = (lot, racine, tasklist) => {
 const stepEnCours = (lot) => (lot.steps ?? []).find((step) => step.etat !== "vert");
 
 export const phaseDuLot = (lot) => {
-  if (griefsDuContrat(lot).length > 0) return "cadrage : contrat à valider puis à critiquer";
+  if (griefsDuContrat(lot).length > 0) return "scoping: contract to validate then to criticise";
   const prochaine = stepEnCours(lot);
-  if (prochaine) return `boucle · prochaine step ${prochaine.id} ${prochaine.etat ?? "sans état"} : ${prochaine.must ?? ""}`.trim();
-  return "passe finale : audit, breaker, puis le rapport";
+  if (prochaine) return `loop · next step ${prochaine.id} ${prochaine.etat ?? SANS_ETAT}: ${prochaine.must ?? ""}`.trim();
+  return "final pass: audit, breaker, then the report";
 };
 
 export const prochaineDu = (lot) => {
@@ -257,23 +259,25 @@ const stepDe = (document, id) => {
   return { lot, step: lot?.steps.find((candidate) => candidate.id === id) };
 };
 
+const aucuneStep = (id, chemin) => `${id}: no step of that name${chemin ? ` in ${chemin}` : ""}`;
+
 const geler = (chemin, id, racine) => {
   const document = documentDe(chemin);
   const { lot, step } = stepDe(document, id);
-  if (!step) return { sortie: `${id} : aucune step de ce nom dans ${chemin}\n`, code: 2 };
+  if (!step) return { sortie: `${aucuneStep(id, chemin)}\n`, code: 2 };
   const absent = lot.mode === "refactor" ? undefined : (step.prod ?? []).find((fichier) => !existsSync(join(racine, fichier)));
-  if (absent) return { sortie: `${id} : ${absent} n'existe pas : un module neuf se gèle par son squelette exporté qui rend une valeur neutre\n`, code: 2 };
+  if (absent) return { sortie: `${id}: ${absent} does not exist: a new module is frozen through its exported skeleton returning a neutral value\n`, code: 2 };
   step.sha_test = empreinteDuFichier(racine, cheminDe(step.test));
   step.avant = Object.fromEntries(
     (step.prod ?? []).map((fichier) => [fichier, existsSync(join(racine, fichier)) ? ranger(chemin, readFileSync(join(racine, fichier))) : null]),
   );
   ecrireLeDocument(chemin, document);
-  return { sortie: `${id} gelé : sha_test ${step.sha_test}, état d'avant de ${Object.keys(step.avant).length} fichier(s)\n`, code: 0 };
+  return { sortie: `${id} frozen: sha_test ${step.sha_test}, before-state of ${Object.keys(step.avant).length} file(s)\n`, code: 0 };
 };
 
 const jouerSurLAvant = (racine, step, tasklist) => {
   const horsDuGel = (step.prod ?? []).find((fichier) => !Object.hasOwn(step.avant, fichier));
-  if (horsDuGel) throw new Error(`${horsDuGel} n'est pas dans l'état d'avant de ${step.id} : regèle la step`);
+  if (horsDuGel) throw new Error(`${horsDuGel} is not in the before-state of ${step.id}: freeze the step again`);
   const sauvegarde = sauvegardeDe(tasklist);
   const prod = step.prod.map((fichier) => ({ chemin: join(racine, fichier), avant: contenuDAvant(tasklist, step.avant[fichier]) }));
   writeFileSync(sauvegarde, JSON.stringify({ pid: process.pid, fichiers: prod.map(({ chemin }) => ({ chemin, actuel: encode(chemin) })) }));
@@ -292,36 +296,44 @@ const jouerSurLAvant = (racine, step, tasklist) => {
 const contrePreuve = (chemin, id, racine) => {
   const document = documentDe(chemin);
   const { lot, step } = stepDe(document, id);
-  if (!step) return { sortie: `${id} : aucune step de ce nom dans ${chemin}\n`, code: 2 };
-  if (!step.cmd) return { sortie: `${id} : la contre-preuve demande cmd dans la step\n`, code: 2 };
-  if (!step.avant) return { sortie: `${id} n'a pas d'état d'avant : la step se gèle par --gel ${id} avant la production\n`, code: 2 };
+  if (!step) return { sortie: `${aucuneStep(id, chemin)}\n`, code: 2 };
+  if (!step.cmd) return { sortie: `${id}: the counter-proof needs cmd in the step\n`, code: 2 };
+  if (!step.avant) return { sortie: `${id} has no before-state: the step is frozen with --gel ${id} before the production\n`, code: 2 };
   let passage;
   try {
     passage = jouerSurLAvant(racine, step, chemin);
   } catch (panne) {
-    return { sortie: `${id} contre-preuve impossible : ${panne.message} ; rien n'est touché ni écrit\n`, code: 2 };
+    return { sortie: `${id} counter-proof impossible: ${panne.message}; nothing is touched or written\n`, code: 2 };
   }
   const { exit, coupure, journal } = passage;
-  if (exit === null) return { sortie: `${id} contre-preuve : ${step.cmd} coupée par ${coupure} (journal ${journal}) : elle n'est pas jouée, rien n'est écrit\n`, code: 2 };
+  if (exit === null) return { sortie: `${id} counter-proof: ${step.cmd} cut by ${coupure} (log ${journal}): it is not played, nothing is written\n`, code: 2 };
   const cause = exit === 0 ? null : causeDuRouge(readFileSync(journal, "utf8"));
   step.contre_preuve = { exit, cause, empreinte: empreinteDeLaStep(step, racine) };
   ecrireLeDocument(chemin, document);
   const ecart = ecartALAttendu(lot.mode, step.contre_preuve);
   const rouge =
-    cause === null ? "" : `, rouge ${{ chargement: "de chargement", assertion: "d'assertion", inconnue: "de cause inconnue : vérifie qu'il vient de l'assertion de la règle" }[cause]}`;
-  return { sortie: `${id} contre-preuve : ${step.cmd} → EXIT=${exit}${rouge} (journal ${journal})${ecart === null ? "" : ` — ${ecart}`}\n`, code: ecart === null ? 0 : 1 };
+    cause === null ? "" : `, ${{ chargement: "loading red", assertion: "assertion red", inconnue: "red of unknown cause: check that it comes from the rule's assertion" }[cause]}`;
+  return { sortie: `${id} counter-proof: ${step.cmd} → EXIT=${exit}${rouge} (log ${journal})${ecart === null ? "" : ` — ${ecart}`}\n`, code: ecart === null ? 0 : 1 };
 };
 
 const empreinteDeLId = (lots, id, racine) => {
   const step = lots.flatMap((lot) => lot.steps ?? []).find((candidate) => candidate.id === id);
-  return step ? empreinteDeLaStep(step, racine) : `${id} : aucune step de ce nom`;
+  return step ? empreinteDeLaStep(step, racine) : aucuneStep(id);
 };
+
+const SUFFIXE_DE_TASKLIST = ".tasklist.json";
 
 if (lanceDirectement(import.meta.url)) {
   const [chemin, option, id] = process.argv.slice(2);
+  if (!chemin.endsWith(SUFFIXE_DE_TASKLIST)) {
+    process.stdout.write(
+      `${chemin}: a task list is named <slug>${SUFFIXE_DE_TASKLIST}, the only name the hooks recognise: rename it to ${chemin.replace(/(?:\.tasklist)?(?:\.json)?$/, "")}${SUFFIXE_DE_TASKLIST}\n`,
+    );
+    process.exit(2);
+  }
   const racine = racineDuLot(lotsDe(chemin)[0], chemin, process.cwd());
   const restaures = restaurerUneContrePreuveInterrompue(chemin);
-  if (restaures.length > 0) process.stdout.write(`restauré après une contre-preuve interrompue : ${restaures.join(", ")}\n`);
+  if (restaures.length > 0) process.stdout.write(`restored after an interrupted counter-proof: ${restaures.join(", ")}\n`);
   const commandes = { "--gel": geler, "--contre-preuve": contrePreuve };
   if (Object.hasOwn(commandes, option)) {
     const { sortie, code } = commandes[option](chemin, id, racine);

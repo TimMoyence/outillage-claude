@@ -7,7 +7,7 @@ import { depotGit, juge } from "./essais-de-la-garde.mjs";
 
 const dans = (depot, commande) => juge(commande, { cwd: depot, racine: depot });
 const SORTIES = (n) =>
-  `réécris ou retire ces citations, ou relance avec \`CITANTS_LUS=${n}\` en préfixe du commit ; ou rends le fichier par \`git restore --source=HEAD --staged --worktree -- <f>\`.`;
+  `rewrite or remove these citations, or rerun with \`CITANTS_LUS=${n}\` as a prefix of the commit; or restore the file with \`git restore --source=HEAD --staged --worktree -- <f>\`.`;
 
 test("LEC-4.2 · un dossier que le commit vide et que le README cite refuse le commit", () => {
   const depot = depotGit({
@@ -31,7 +31,7 @@ test("LEC-4.2 · un dossier que le commit vide et que le README cite refuse le c
   rmSync(join(depot, "docs/superpowers/specs/b.md"));
   assert.equal(
     dans(depot, "git commit -F m -- docs/superpowers/specs"),
-    "ce commit retire des chemins que des fichiers suivis citent encore (3 citations) :\n" +
+    "this commit removes paths that tracked files still cite (3 citations):\n" +
       "README.md:1 → docs/superpowers/specs/\nREADME.md:2 → docs/superpowers/specs/\nREADME.md:5 → docs/superpowers/specs/b.md\n" +
       SORTIES(3),
   );
@@ -40,6 +40,6 @@ test("LEC-4.2 · un dossier que le commit vide et que le README cite refuse le c
   rmSync(join(racine, "docs/a.md"));
   assert.equal(
     dans(racine, "git commit -F m -- docs/a.md"),
-    `ce commit retire des chemins que des fichiers suivis citent encore (1 citation) :\nREADME.md:1 → docs/\n${SORTIES(1)}`,
+    `this commit removes paths that tracked files still cite (1 citation):\nREADME.md:1 → docs/\n${SORTIES(1)}`,
   );
 });

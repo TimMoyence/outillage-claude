@@ -7,12 +7,12 @@ import { test } from "node:test";
 import { depotGit, git, juge } from "./essais-de-la-garde.mjs";
 
 const CITE =
-  "ce commit retire des chemins que des fichiers suivis citent encore (1 citation) :\nindex.md:1 → docs/a.md\n" +
-  "réécris ou retire ces citations, ou relance avec `CITANTS_LUS=1` en préfixe du commit ; ou rends le fichier par `git restore --source=HEAD --staged --worktree -- <f>`.";
+  "this commit removes paths that tracked files still cite (1 citation):\nindex.md:1 → docs/a.md\n" +
+  "rewrite or remove these citations, or rerun with `CITANTS_LUS=1` as a prefix of the commit; or restore the file with `git restore --source=HEAD --staged --worktree -- <f>`.";
 const ECRITE = (fichier) =>
-  `ce commit lit ses chemins dans \`${fichier}\`, qu'un geste de la même commande écrit ou dont le nom ne se lit pas avant exécution : écris la liste seule, puis le commit.`;
+  `this commit reads its paths from \`${fichier}\`, which a step of the same command writes or whose name cannot be read before execution: write the list alone, then the commit.`;
 const ILLISIBLES = (chemin) =>
-  `un chemin de ce commit ne se lit pas avant exécution (\`${chemin}\`) et l'arbre porte une suppression face à HEAD : nomme les chemins en littéral, ou passe-les par \`--pathspec-from-file=<fichier>\`.`;
+  `a path of this commit cannot be read before execution (\`${chemin}\`) and the tree carries a deletion against HEAD: name the paths literally, or pass them through \`--pathspec-from-file=<file>\`.`;
 
 test("LEC-4.6 · une fusion se lit dans l'index, des chemins illisibles se nomment quand l'arbre porte une suppression", () => {
   const depot = depotGit({ "docs/a.md": "a\n", "docs/z.md": "z\n", "index.md": "Voir docs/a.md\n" });

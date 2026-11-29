@@ -116,11 +116,11 @@ for (const fichier of corpus) {
 }
 const groupes = groupesDuLot(formes, lot);
 for (const lieux of groupes) {
-  process.stdout.write(`forme de ${lieux[0].feuilles} feuilles · ${lieux.length} lieux\n`);
+  process.stdout.write(`shape of ${lieux[0].feuilles} leaves · ${lieux.length} places\n`);
   const existantsDabord = lieux.toSorted((a, b) => Number(lot.has(a.fichier)) - Number(lot.has(b.fichier)) || a.fichier.localeCompare(b.fichier) || a.debut - b.debut);
-  for (const { fichier, ligne, derniere } of existantsDabord) process.stdout.write(`  ${fichier}:${ligne}-${derniere}${lot.has(fichier) ? "  (lot)" : ""}\n`);
+  for (const { fichier, ligne, derniere } of existantsDabord) process.stdout.write(`  ${fichier}:${ligne}-${derniere}${lot.has(fichier) ? "  (batch)" : ""}\n`);
 }
 process.stdout.write(
-  `FORMES=${groupes.length} groupe(s) qui touchent le lot · ${corpus.length - illisibles.length} fichier(s) lu(s)${illisibles.length === 0 ? "" : ` · illisibles : ${illisibles.join(", ")}`}\n`,
+  `FORMES=${groupes.length} group(s) touching the batch · ${corpus.length - illisibles.length} file(s) read${illisibles.length === 0 ? "" : ` · unreadable: ${illisibles.join(", ")}`}\n`,
 );
 process.exitCode = groupes.length === 0 ? 0 : 1;

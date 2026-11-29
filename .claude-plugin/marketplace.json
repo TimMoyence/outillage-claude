@@ -1,12 +1,12 @@
 {
   "name": "outillage",
-  "description": "Outillage Claude Code : livrer prouvé par la contre-preuve, breaker en lecture seule, gardes",
+  "description": "Claude Code tooling: delivery proven by counter-proof, a read-only breaker, guards",
   "owner": { "name": "Tim Moyence" },
   "plugins": [
     {
       "name": "atelier",
       "source": "./plugins/atelier",
-      "description": "livrer, cartographier, publier, breaker, gardes, ranger, GitNexus"
+      "description": "init, livrer, cartographier, publier, breaker, guards, ranger, memoire"
     }
   ]
 }

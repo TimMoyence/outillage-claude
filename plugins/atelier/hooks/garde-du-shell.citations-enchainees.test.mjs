@@ -7,10 +7,10 @@ import { test } from "node:test";
 import { depotGit, juge } from "./essais-de-la-garde.mjs";
 
 const CITE =
-  "ce commit retire des chemins que des fichiers suivis citent encore (1 citation) :\nindex.md:1 → docs/a.md\n" +
-  "réécris ou retire ces citations, ou relance avec `CITANTS_LUS=1` en préfixe du commit ; ou rends le fichier par `git restore --source=HEAD --staged --worktree -- <f>`.";
+  "this commit removes paths that tracked files still cite (1 citation):\nindex.md:1 → docs/a.md\n" +
+  "rewrite or remove these citations, or rerun with `CITANTS_LUS=1` as a prefix of the commit; or restore the file with `git restore --source=HEAD --staged --worktree -- <f>`.";
 const illisible = (geste) =>
-  `ce commit suit un geste qui retire ou déplace des chemins que la garde ne lit pas avant exécution (\`${geste}\`) : lance ce geste seul, puis le commit.`;
+  `this commit follows a step that removes or moves paths the guard cannot read before execution (\`${geste}\`): run that step alone, then the commit.`;
 
 test("LEC-4.4 · un rm enchaîné avant le commit dans la même commande compte comme retiré", () => {
   const depot = depotGit({ "docs/a.md": "a\n", "docs/z.md": "z\n", "index.md": "Voir docs/a.md\n" });

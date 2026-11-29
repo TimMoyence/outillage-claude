@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { depot, ranger, statutGit } from "./depot-de-test.mjs";
+import { depot, ranger, statutGit } from "./depot.support.mjs";
 
 test("RNG-03 · une source suivie par git mais effacée du disque est refusée, et rien ne bouge", () => {
   const racine = depot({ "src/a.ts": "export const a = 1;\n", "src/b.ts": "export const b = 1;\n" });
@@ -12,7 +12,7 @@ test("RNG-03 · une source suivie par git mais effacée du disque est refusée, 
   const sortie = ranger(racine, { deplacements: { "src/a.ts": "src/x/a.ts", "src/b.ts": "src/x/b.ts" } });
 
   assert.deepEqual(
-    { code: sortie.code, cause: sortie.texte.includes("source absente : src/a.ts"), statut: statutGit(racine) },
+    { code: sortie.code, cause: sortie.texte.includes("missing source: src/a.ts"), statut: statutGit(racine) },
     { code: 1, cause: true, statut: " D src/a.ts\n" },
     sortie.texte,
   );

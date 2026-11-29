@@ -1,18 +1,12 @@
 outillage-claude
 Copyright (c) 2026 Tim Moyence
 
-Everything in this repository is licensed under the MIT License (see LICENSE),
-except the six directories listed below.
+Everything in this repository is licensed under the MIT License (see LICENSE).
 
-plugins/atelier/skills/gitnexus-cli/
-plugins/atelier/skills/gitnexus-debugging/
-plugins/atelier/skills/gitnexus-exploring/
-plugins/atelier/skills/gitnexus-guide/
-plugins/atelier/skills/gitnexus-impact-analysis/
-plugins/atelier/skills/gitnexus-refactoring/
+Optional third-party tools, not bundled and not covered by this license:
 
-These skills derive from GitNexus (https://www.npmjs.com/package/gitnexus) and
-remain under the GitNexus license, PolyForm Noncommercial License 1.0.0
-(https://polyformproject.org/licenses/noncommercial/1.0.0/). They are NOT
-covered by the MIT License. Commercial use of these files requires a license
-from the GitNexus authors.
+- GitNexus (https://www.npmjs.com/package/gitnexus), PolyForm Noncommercial
+  License 1.0.0. The plugin starts its MCP server and reads its index only when
+  it is installed. Commercial use of GitNexus requires a license from its authors.
+- tree-sitter and its TypeScript, JavaScript, Python and PHP grammars (MIT),
+  used by formes.mjs and sans-lecteur.mjs from a global npm install.

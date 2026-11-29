@@ -1,38 +1,38 @@
-# Cadrer — brainstorm, puis contrat, décidé une seule fois
+# Scope — brainstorm, then contract, decided only once
 
-## Lire avant de demander
+## Read before asking
 
-Lis en entier, pour la zone touchée, le code, ses tests et les juges que nomme le `CLAUDE.md`. Une question ou un blocage émis sans avoir lu le juge est faux. Avant de « corriger » une incohérence, cherche le test qui la grave : un test qui exige l'état actuel EST l'arbitrage, sauf un no-op silencieux ou un test dont la fonction n'a aucun appelant de production.
+Read in full, for the area touched, the code, its tests and the judges the `CLAUDE.md` names. A question or a block raised without reading the judge is wrong. Before "fixing" an inconsistency, look for the test that engraves it: a test that requires the current state IS the arbitration, except a silent no-op or a test whose function has no production caller.
 
-- Une doc ne tranche rien : seul le code fait foi. Une doc qui le contredit se supprime dans le lot, elle ne se cite pas.
-- Une donnée de prod ou de recette que tu ne lis pas ne se suppose pas : donne inline à l'humain la requête SQL en lecture seule qui la mesure, puis attends son résultat avant le contrat.
+- A document settles nothing: only the code is the evidence. A document that contradicts it is deleted in the batch, not quoted.
+- Production or staging data you do not read is not assumed: give the human, inline, the read-only SQL query that measures it, then wait for its result before the contract.
 
-## Le contrat
+## The contract
 
-Chaque `must` est **observable, décidable, testable**, écrit dans le vocabulaire de l'écran, et porte sa référence, que le nom du test conserve : `it("DEC-018 · vider un champ renseigné vaut zéro", ...)`.
+Each `must` is **observable, decidable, testable**, written in the screen's vocabulary, and carries its reference, which the test name keeps: `it("DEC-018 · clearing a filled field means zero", ...)`.
 
-- Ce qui se déduit ne se saisit pas : cherche la source qui le déduit. Un état que le produit ne doit pas permettre se **verrouille** (schéma, contrainte), il ne se migre pas ; une migration n'invente aucune valeur.
-- `risques` (`MONEY`, `TENANT`, `AUDIT`, `SECURITY`, `PERSISTENCE`, `EXTERNAL`) : chacun est prouvé ou réfuté par `fichier:ligne` ; celui que rien ne réfute devient une step qui le porte dans ses `risques`. Une route, une ressource ou un fichier lu porte au moins `SECURITY`.
+- What can be derived is not entered: look for the source that derives it. A state the product must not allow is **locked** (schema, constraint), not migrated; a migration invents no value.
+- `risques` (`MONEY`, `TENANT`, `AUDIT`, `SECURITY`, `PERSISTENCE`, `EXTERNAL`): each one is proven or refuted by `file:line`; one that nothing refutes becomes a step that carries it in its `risques`. A route, a resource or a file that is read carries at least `SECURITY`.
 
-## Feature et bug : barrière dure
+## Feature and bug: hard barrier
 
-Aucun test ni code tant que `contrat.valide` et `contrat.critique` ne sont pas écrits dans la task list ; le juge et la reprise le tiennent. Le contrat d'un bug est le comportement attendu, reproduit à la valeur que l'humain a vue et cherché comme classe dans toute l'application.
+No test and no code until `contrat.valide` and `contrat.critique` are written in the task list; the judge and the resumption enforce it. The contract of a bug is the expected behaviour, reproduced at the value the human saw and searched as a class across the whole application.
 
-Les notes qu'ajoute l'humain à une réponse font partie de la réponse et l'emportent sur l'option choisie : elles se recopient, mot pour mot, avec elle.
+The notes the human adds to an answer are part of the answer and override the chosen option: they are copied word for word with it.
 
-1. **Brainstorm, une question à la fois** (pour un bug, seulement ce qui reste ouvert après la reproduction). Avant chaque question, cherche ce qui la tranche peut-être déjà : le code et ses tests, le juge du dépôt, et sur le web l'usage du métier ou de l'écran quand il compte. Ce qui se tranche par la lecture ne se demande pas. Puis un `AskUserQuestion` d'**une seule** question produit, deux ou trois variantes, recommandation en tête ; une question d'écran porte, sur chaque option, un `preview` ASCII de l'écran : champs, ce qui est saisi, ce qui est déduit et d'où, le geste. La réponse suivante se nourrit de la précédente. Le brainstorm s'arrête quand plus rien d'ouvert ne change un nombre, un refus ou un geste ; chaque réponse, citée et datée, va dans `contrat.brainstorm`.
-2. **Le contrat présenté** : `must`, `must_not`, risques, en une page d'écran, puis un `AskUserQuestion` « Valider ce contrat » (valider / corriger). La réponse de l'humain, citée et datée, va dans `contrat.valide`. Un contrat que le message de l'humain énonce et valide lui-même se cite tel quel, sans nouvelle question.
-3. **La critique** : `Agent(subagent_type: "atelier:breaker")` en mode contrat, avec le contrat validé, l'écran et les données touchées. Le breaker rend, avec ses contre-exemples, le contrat complet qui les absorbe tous (`absorption.contrat`) et les `questions` qu'il ne peut trancher. Recopie `absorption.contrat` tel quel, pose toutes les `questions` dans un seul `AskUserQuestion`, sa recommandation en tête, et prends l'ajout écrit pour la réponse choisie, puis une seule passe de confirmation (`confirmation`, le contrat réécrit, les contre-exemples de la première passe). Son `CLEAR` peut porter `a_graver` : ces exemples s'ajoutent à ceux de leur `must`. Une passe de confirmation en `COUNTEREXAMPLE` ne se rejoue pas : la classe des contre-exemples restants part à l'humain par `AskUserQuestion`, et ce que sa réponse tranche entre au contrat. `contrat.critique` recopie le statut rendu, `{ "status": "CLEAR" }`, ou, après la confirmation seulement, `{ "status": "COUNTEREXAMPLE", "passes": 2, "arbitrage": "<humain, date : « sa réponse »>" }` ; la réponse aux `questions` de la première passe n'est jamais un arbitrage, et un `CLEAR` ne s'écrit jamais sans le breaker.
+1. **Brainstorm, one question at a time** (for a bug, only what stays open after reproduction). Before each question, look for what may already settle it: the code and its tests, the repository's judge, and on the web the practice of the trade or of the screen when it matters. What reading settles is not asked. Then an `AskUserQuestion` with **a single** product question, two or three variants, recommendation first; a screen question carries, on each option, an ASCII `preview` of the screen: fields, what is entered, what is derived and from where, the move. Each answer feeds the next question. The brainstorm stops when nothing open changes a number, a refusal or a move any more; each answer, quoted and dated, goes into `contrat.brainstorm`.
+2. **The contract presented**: `must`, `must_not`, risks, on one screen page, then an `AskUserQuestion` "Validate this contract" (validate / correct). The human's answer, quoted and dated, goes into `contrat.valide`. A contract that the human's message states and validates itself is quoted as is, without a new question.
+3. **The critique**: `Agent(subagent_type: "atelier:breaker")` in contract mode, with the validated contract, the screen and the data touched. The breaker returns, with its counterexamples, the complete contract that absorbs them all (`absorption.contrat`) and the `questions` it cannot settle. Copy `absorption.contrat` as is, ask all the `questions` in a single `AskUserQuestion`, its recommendation first, and take the written addition for the chosen answer, then a single confirmation pass (`confirmation`, the rewritten contract, the counterexamples of the first pass). Its `CLEAR` may carry `a_graver`: those examples are added to their `must`'s. A confirmation pass in `COUNTEREXAMPLE` is not replayed: the class of remaining counterexamples goes to the human through `AskUserQuestion`, and what the answer settles enters the contract. `contrat.critique` copies the returned status, `{ "status": "CLEAR" }`, or, after the confirmation only, `{ "status": "COUNTEREXAMPLE", "passes": 2, "arbitrage": "<human, date: \"their answer\">" }`; the answer to the first pass's `questions` is never an arbitration, and a `CLEAR` is never written without the breaker.
 
-Avant la critique, vérifie toi-même les invariants qu'elle attaque :
+Before the critique, check yourself the invariants it attacks:
 
-- toute saisie change un nombre, un refus ou un geste visible (une pause qui ne change aucune heure est un défaut de contrat) ;
-- rien de déductible ne se saisit ;
-- un réglage n'existe qu'à un endroit ;
-- un même fait se nomme d'un seul mot dans tout le produit ;
-- aucune dimension d'écran n'est figée en `px` ;
-- chaque refus nomme sa cause et le geste qui le lève ; sans geste possible, pas de blocage.
+- every input changes a number, a refusal or a visible move (a break that changes no hour is a contract defect);
+- nothing derivable is entered;
+- a setting exists in one place only;
+- one fact is named by a single word across the whole product;
+- no screen dimension is fixed in `px`;
+- each refusal names its cause and the move that lifts it; with no possible move, no block.
 
 ## Refactor
 
-Pas de barrière de validation : le contrat est le comportement visible figé. Ce qui reste ouvert après lecture part par `AskUserQuestion`, une question à la fois, avant de découper.
+No validation barrier: the contract is the frozen visible behaviour. What stays open after reading goes out through `AskUserQuestion`, one question at a time, before cutting.

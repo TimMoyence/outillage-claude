@@ -1,0 +1,53 @@
+---
+name: init
+description: Set up atelier in a repository, or check that its setup still matches the code. Use for "init atelier", "set up the plugin here", "/atelier:init", "/atelier:init --verifier", or when the session start says the repository has no `.claude/atelier.json`. Detects the stack, writes the versioned profile `.claude/atelier.json` and `.claude/livrer.md`, proves every command once, offers GitNexus. Never writes product code.
+---
+
+# init
+
+`PROFIL` means `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" node ${CLAUDE_PLUGIN_ROOT}/skills/init/scripts/profil.mjs <repository root>`.
+
+With `--verifier`, run `PROFIL --verifier` and stop there: `DERIVE=0` means the profile still matches the repository; otherwise fix each listed line in `.claude/atelier.json` or `.claude/livrer.md`, then run it again until `DERIVE=0`.
+
+## 1. Detect
+
+Run `PROFIL`. It prints the proposed `{ "profil": … }`: the versioned profile first, then the one this machine kept for the repository, then what detection guesses (package manager, test runner, linter, typecheck, long passages, compose). Read the repository's `package.json` scripts, `CLAUDE.md`, CI workflows and git hooks to complete or correct it. The fields the guards read:
+
+| Field | Meaning |
+|---|---|
+| `cible` | The targeted commands, with `<fichiers>` or `<paquet>` placeholders, quoted in every refusal of a full suite. |
+| `typecheck` | The typecheck through the repository's own scripts and tsconfig. |
+| `scriptsCibles` | `test*`, `lint*` or `e2e*` scripts that stay allowed outside a commit because they are targeted or long passages. |
+| `docker` | `{ prefixe, compose }`: the only containers and images the guard lets you touch, and the compose commands to use. |
+| `migrations` | `{ dossier, scripts }`: scripts that count migrations from the git index. |
+| `arbrePartage` | `true` when several sessions share one working tree. |
+| `baseParSession` | `true` when each session has its own database. |
+| `arrierePlanBorne` | `true` to refuse `run_in_background` for commands that fit under 600 s. |
+| `strykerEnPause` | `true` while mutation testing needs a named request. |
+| `passagesExclusifs` | A process name that marks a passage two sessions must not run at once. |
+
+Leave out a field the repository has no use for. A product question (who shares the tree, whether mutation testing waits for a request) goes through `AskUserQuestion`, recommendation first.
+
+## 2. Prove
+
+Run every command of `cible` and `typecheck` once on one real file of the repository, in the foreground. A command that fails for a reason other than a red test is corrected before it is written down.
+
+## 3. Write
+
+- `.claude/atelier.json`: `{ "profil": … }` with the proven commands, through Write.
+- `.claude/livrer.md`, if absent: the sections `## Open`, `## Step loop` (the targeted command), `## Final pass and breaker` (what the repository's gates, CLAUDE.md and CI require), `## Commit and long passages` (the full suite exactly as the pre-push or CI runs it), and the task list folder if the repository keeps one. Each line is a fact of this repository, never a copy of the plugin rules.
+- `PROFIL --verifier` must print `DERIVE=0`.
+
+## 4. GitNexus
+
+GitNexus gives the code graph that `livrer` searches by meaning. It is optional and licensed PolyForm Noncommercial 1.0.0: commercial use needs a license from its authors. Ask with `AskUserQuestion` whether to install it, naming the license. If yes:
+
+- `npm install -g gitnexus`, then `gitnexus analyze --index-only --embeddings 0` in the background, its duration announced.
+- A `.gitnexusignore` that keeps tests, fixtures and generated files indexed when the repository's `.gitignore` hides them.
+- Delete the `gitnexus-*` skill copies under `.claude/skills/` of the repository: the MCP server's own guidance replaces them.
+
+The judges `formes.mjs` and `sans-lecteur.mjs` need the MIT parsers: `npm install -g tree-sitter tree-sitter-typescript tree-sitter-javascript tree-sitter-python tree-sitter-php`, unless GitNexus already brings them.
+
+## 5. Report
+
+The files written, the output of each proven command with its exit code, `DERIVE=0`, and the GitNexus index status. Nothing is committed unless the human asks.

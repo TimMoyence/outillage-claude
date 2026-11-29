@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { depot, ranger, statutGit } from "./depot-de-test.mjs";
+import { depot, ranger, statutGit } from "./depot.support.mjs";
 
 test("RNG-03 · un dossier déclaré qui garde un fichier suivi est refusé, et rien ne bouge", () => {
   const racine = depot({
@@ -15,7 +15,7 @@ test("RNG-03 · un dossier déclaré qui garde un fichier suivi est refusé, et 
   assert.deepEqual(
     {
       code: sortie.code,
-      cause: sortie.texte.includes("plan.dossiers src/vieux ne disparaît pas : src/vieux/b.ts y reste — ajoute-le à deplacements ou retire la déclaration"),
+      cause: sortie.texte.includes("plan.dossiers src/vieux does not disappear: src/vieux/b.ts stays in it — add it to deplacements or remove the declaration"),
       statut: statutGit(racine),
     },
     { code: 1, cause: true, statut: "" },

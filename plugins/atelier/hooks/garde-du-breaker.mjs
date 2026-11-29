@@ -9,13 +9,13 @@ const OUTILS_QUI_ECRIVENT = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit
 export const refusDuBreaker = (agent, outil, entree) => {
   if (!BREAKER.test(agent ?? "")) return null;
   if (OUTILS_QUI_ECRIVENT.has(outil))
-    return "le breaker n'écrit rien : un contre-exemple se rapporte (fichier, cas, attendu) et la session qui l'a dépêché l'écrit.";
+    return "the breaker writes nothing: a counterexample is reported (file, case, expected) and the session that dispatched it writes it.";
   if (outil !== "Bash") return null;
   const ecriture = ecritureDuShell(String(entree.command ?? ""));
   return ecriture === null
     ? null
-    : `le breaker est en lecture seule : Bash sert à lire et à jouer un test ciblé, jamais à écrire (${ecriture}). ` +
-        'Un journal va dans le scratchpad : `LOG=<scratchpad>/x.log; <commande> > "$LOG" 2>&1; echo "EXIT=$?"`.';
+    : `the breaker is read-only: Bash serves to read and to run a targeted test, never to write (${ecriture}). ` +
+        'A log goes into the scratchpad: `LOG=<scratchpad>/x.log; <command> > "$LOG" 2>&1; echo "EXIT=$?"`.';
 };
 
 function juger() {
@@ -23,10 +23,10 @@ function juger() {
     const entree = JSON.parse(readFileSync(0, "utf8"));
     const refus = refusDuBreaker(entree.agent_type, entree.tool_name, entree.tool_input ?? {});
     if (refus === null) return;
-    process.stderr.write(`[garde-du-breaker] refus : ${refus}\n`);
+    process.stderr.write(`[garde-du-breaker] refused: ${refus}\n`);
     process.exitCode = 2;
   } catch (panne) {
-    process.stderr.write(`[garde-du-breaker] refus : entrée illisible (${panne})\n`);
+    process.stderr.write(`[garde-du-breaker] refused: unreadable input (${panne})\n`);
     process.exitCode = 2;
   }
 }

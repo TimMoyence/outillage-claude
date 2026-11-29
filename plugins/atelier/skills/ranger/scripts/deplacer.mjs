@@ -88,16 +88,30 @@ const designes = (glob, lecteur, chemins) => {
   });
 };
 
+const CHAMPS_DE_DEPENDANCES = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "workspaces"];
+
+const attendDesDependances = (racine) => {
+  const manifeste = posix.join(racine, "package.json");
+  if (existsSync(posix.join(racine, "pnpm-workspace.yaml"))) return true;
+  if (!existsSync(manifeste)) return false;
+  try {
+    const lu = JSON.parse(readFileSync(manifeste, "utf8"));
+    return CHAMPS_DE_DEPENDANCES.some((champ) => Object.keys(lu[champ] ?? {}).length > 0);
+  } catch {
+    return true;
+  }
+};
+
 const refusDuPlan = (racine, deplacements, suivis) => {
   const presents = new Set(suivis);
   const parDestination = new Map();
-  const refus = existsSync(posix.join(racine, "package.json")) && !existsSync(posix.join(racine, "node_modules")) ? ["node_modules absent : installe les dépendances avant de ranger"] : [];
+  const refus = attendDesDependances(racine) && !existsSync(posix.join(racine, "node_modules")) ? ["node_modules missing: install the dependencies before moving"] : [];
   for (const [ancien, neuf] of Object.entries(deplacements)) {
-    if (!presents.has(ancien) || !existsSync(posix.join(racine, ancien))) refus.push(`source absente : ${ancien} — retire-la du plan`);
-    if (existsSync(posix.join(racine, neuf))) refus.push(`destination occupée : ${neuf} — choisis une autre destination`);
+    if (!presents.has(ancien) || !existsSync(posix.join(racine, ancien))) refus.push(`missing source: ${ancien} — remove it from the plan`);
+    if (existsSync(posix.join(racine, neuf))) refus.push(`occupied destination: ${neuf} — choose another destination`);
     parDestination.set(neuf, [...(parDestination.get(neuf) ?? []), ancien]);
   }
-  for (const [neuf, anciens] of parDestination) if (anciens.length > 1) refus.push(`deux sources vers ${neuf} : ${anciens.join(", ")}`);
+  for (const [neuf, anciens] of parDestination) if (anciens.length > 1) refus.push(`two sources towards ${neuf}: ${anciens.join(", ")}`);
   return refus;
 };
 
@@ -115,7 +129,7 @@ export const ranger = (racine, plan) => {
   const refus = refusDuPlan(racine, deplacements, suivis);
   for (const dossier of Object.keys(dossiers)) {
     const reste = suivis.find((chemin) => chemin.startsWith(`${dossier}/`) && !deplacements[chemin]);
-    if (reste) refus.push(`plan.dossiers ${dossier} ne disparaît pas : ${reste} y reste — ajoute-le à deplacements ou retire la déclaration`);
+    if (reste) refus.push(`plan.dossiers ${dossier} does not disappear: ${reste} stays in it — add it to deplacements or remove the declaration`);
   }
   const restants = dossiersDe(suivisApres);
   const disparus = [...dossiersDe(suivis)].filter((dossier) => !restants.has(dossier) && !bouge(dossier));
@@ -166,7 +180,7 @@ export const ranger = (racine, plan) => {
       const [, avant, coeur, apres] = jeton.slice(pointe.length).match(/^(\/?)(.*?)([./]*)$/);
       if (!coeur.includes("/") || coeur.startsWith(".")) return jeton;
       if (!bouge(coeur)) {
-        if (disparuDe(coeur)) refus.push(`${lecteur}:${ligne(chaine, index)} désigne ${coeur}, qui disparaît : déclare-le dans plan.dossiers`);
+        if (disparuDe(coeur)) refus.push(`${lecteur}:${ligne(chaine, index)} designates ${coeur}, which disappears: declare it in plan.dossiers`);
         return jeton;
       }
       return `${pointe}${avant}${nouvelle(coeur)}${apres}`;
@@ -177,7 +191,7 @@ export const ranger = (racine, plan) => {
     if (!CODE.test(lecteur) || !bouge(lecteur)) return;
     const masque = FORMES_RECONNUES.reduce((courant, forme) => courant.replace(forme, (tout) => " ".repeat(tout.length)), texte);
     for (const trouve of masque.matchAll(/__dirname|import\.meta\.dirname|import\.meta\.url/g)) {
-      refus.push(`${lecteur}:${ligne(masque, trouve.index)} construit un chemin depuis ${trouve[0]} hors d'une forme reconnue : écris join(__dirname, '<chemin>') ou déclare le texte dans plan.reecritures`);
+      refus.push(`${lecteur}:${ligne(masque, trouve.index)} builds a path from ${trouve[0]} outside a recognised form: write join(__dirname, '<chemin>') or declare the text in plan.reecritures`);
     }
   };
 
@@ -196,7 +210,7 @@ export const ranger = (racine, plan) => {
       const cle = `${lecteur} → ${neuf}`;
       if (sortants.length + entrants.length === 0 || (plan.globs_acceptes ?? []).includes(cle)) return;
       refus.push(
-        `${lecteur}:${ligne(luSansEchappement, ancien.index)} le glob ${ancien[2]} change (sortants : ${sortants.join(", ") || "aucun"} ; entrants : ${entrants.join(", ") || "aucun"}) : réécris-le par plan.reecritures ou accepte-le par plan.globs_acceptes « ${cle} »`,
+        `${lecteur}:${ligne(luSansEchappement, ancien.index)} the glob ${ancien[2]} changes (outgoing: ${sortants.join(", ") || "none"}; incoming: ${entrants.join(", ") || "none"}): rewrite it through plan.reecritures or accept it through plan.globs_acceptes "${cle}"`,
       );
     });
   };
@@ -206,14 +220,14 @@ export const ranger = (racine, plan) => {
     const lu = existsSync(posix.join(racine, chemin)) ? lireTexte(racine, chemin) : null;
     if (lu === null) continue;
     const remplacements = Object.entries(plan.reecritures?.[chemin] ?? {});
-    for (const [ancien] of remplacements) if (!lu.includes(ancien)) refus.push(`${chemin} : le remplacement « ${ancien} » ne trouve rien`);
+    for (const [ancien] of remplacements) if (!lu.includes(ancien)) refus.push(`${chemin}: the replacement "${ancien}" finds nothing`);
     const texte = remplacements.reduce((courant, [ancien, neuf]) => courant.replaceAll(ancien, neuf), lu);
     refusDeBase(chemin, texte);
     const apres = reecrire(chemin, texte);
     refusDeGlobs(chemin, lu, apres);
     if (apres !== lu) reecritures.push({ chemin, apres });
   }
-  for (const chemin of Object.keys(plan.reecritures ?? {})) if (!suivis.includes(chemin)) refus.push(`${chemin} : fichier à réécrire absent`);
+  for (const chemin of Object.keys(plan.reecritures ?? {})) if (!suivis.includes(chemin)) refus.push(`${chemin}: the file to rewrite is missing`);
   return { refus, deplacements: Object.entries(deplacements), reecritures };
 };
 
@@ -228,17 +242,17 @@ export const appliquer = (racine, { deplacements, reecritures }) => {
 };
 
 const decrire = ({ deplacements, reecritures }) =>
-  [...deplacements.map(([ancien, nouveau]) => `${ancien} → ${nouveau}`), ...reecritures.map(({ chemin }) => `réécrit ${chemin}`)].join("\n");
+  [...deplacements.map(([ancien, nouveau]) => `${ancien} → ${nouveau}`), ...reecritures.map(({ chemin }) => `rewrites ${chemin}`)].join("\n");
 
 if (lanceDirectement(import.meta.url)) {
   const racine = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout.trim();
   const plan = JSON.parse(readFileSync(process.argv[2], "utf8"));
   const resultat = ranger(racine, plan);
   if (resultat.refus.length > 0) {
-    process.stderr.write(`Plan refusé, rien n'a bougé :\n${resultat.refus.map((cause) => `- ${cause}`).join("\n")}\n`);
+    process.stderr.write(`Plan refused, nothing moved:\n${resultat.refus.map((cause) => `- ${cause}`).join("\n")}\n`);
     process.exit(1);
   }
   process.stdout.write(`${decrire(resultat)}\n`);
   if (!process.argv.includes("--a-blanc")) appliquer(racine, resultat);
-  process.stdout.write(`${resultat.deplacements.length} déplacements · ${resultat.reecritures.length} fichiers réécrits\n`);
+  process.stdout.write(`${resultat.deplacements.length} moves · ${resultat.reecritures.length} files rewritten\n`);
 }

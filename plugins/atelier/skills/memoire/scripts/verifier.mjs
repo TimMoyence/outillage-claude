@@ -74,34 +74,34 @@ function verifierUnCarnet(projet) {
       if (statSync(p).isFile() && f.endsWith(".md") && f !== "MEMORY.md") fiches.push(p);
     }
   }
-  if (!existsSync(routeur)) return fiches.length === 0 ? [] : [`SANS MEMORY.md alors que ${fiches.length} fiches existent`];
+  if (!existsSync(routeur)) return fiches.length === 0 ? [] : [`NO MEMORY.md although ${fiches.length} notes exist`];
   const texteDuRouteur = readFileSync(routeur, "utf8");
   const lignesDuRouteur = texteDuRouteur.trimEnd().split("\n").length;
-  if (lignesDuRouteur > LIGNES_DU_ROUTEUR) griefs.push(`ROUTEUR TROP LONG : ${lignesDuRouteur} lignes > ${LIGNES_DU_ROUTEUR}`);
+  if (lignesDuRouteur > LIGNES_DU_ROUTEUR) griefs.push(`ROUTER TOO LONG: ${lignesDuRouteur} lines > ${LIGNES_DU_ROUTEUR}`);
   const citees = new Set([...texteDuRouteur.matchAll(/\]\(([^)\s]+\.md)\)/g)].map((m) => join(carnet, m[1])));
-  for (const c of citees) if (!existsSync(c)) griefs.push(`LIEN MORT dans MEMORY.md : ${c.slice(carnet.length + 1)}`);
+  for (const c of citees) if (!existsSync(c)) griefs.push(`DEAD LINK in MEMORY.md: ${c.slice(carnet.length + 1)}`);
   const noms = new Set(fiches.map((f) => basename(f, ".md")));
   const depot = depotDuProjet(projet);
 
   for (const f of fiches) {
     const court = f.slice(carnet.length + 1);
-    if (!citees.has(f)) griefs.push(`NON ROUTÉE : ${court}`);
+    if (!citees.has(f)) griefs.push(`NOT ROUTED: ${court}`);
     const texte = readFileSync(f, "utf8");
     const e = entete(texte);
     if (!e) {
-      griefs.push(`SANS FRONTMATTER : ${court}`);
+      griefs.push(`NO FRONTMATTER: ${court}`);
       continue;
     }
-    if (e.valeur("name") !== basename(f, ".md")) griefs.push(`NAME ≠ FICHIER : ${court}`);
-    if (e.valeur("description") === "") griefs.push(`DESCRIPTION VIDE : ${court}`);
-    if (!TYPES.has(e.valeur("type"))) griefs.push(`TYPE INVALIDE « ${e.valeur("type")} » : ${court}`);
+    if (e.valeur("name") !== basename(f, ".md")) griefs.push(`NAME ≠ FILE: ${court}`);
+    if (e.valeur("description") === "") griefs.push(`EMPTY DESCRIPTION: ${court}`);
+    if (!TYPES.has(e.valeur("type"))) griefs.push(`INVALID TYPE "${e.valeur("type")}": ${court}`);
     const corps = e.corps.filter((l) => l.trim() !== "").length;
-    if (corps > LIGNES_PAR_FICHE) griefs.push(`FICHE TROP LONGUE : ${court} (${corps} lignes > ${LIGNES_PAR_FICHE})`);
-    for (const m of texte.matchAll(/\[\[([^\]]+)\]\]/g)) if (!noms.has(m[1])) griefs.push(`LIEN MORT [[${m[1]}]] dans ${court}`);
+    if (corps > LIGNES_PAR_FICHE) griefs.push(`NOTE TOO LONG: ${court} (${corps} lines > ${LIGNES_PAR_FICHE})`);
+    for (const m of texte.matchAll(/\[\[([^\]]+)\]\]/g)) if (!noms.has(m[1])) griefs.push(`DEAD LINK [[${m[1]}]] in ${court}`);
     for (const m of texte.matchAll(FICHIER_CITE)) {
       if (m[1].includes("://") || m[1].startsWith("./") || m[1].startsWith("../../")) continue;
-      if (m[2]) griefs.push(`NUMÉRO DE LIGNE dans ${court} : ${m[1]}${m[2]} (il dérive : citer le fichier ou le symbole)`);
-      if (m[1].includes("/") && !cheminExiste(m[1], depot, carnet)) griefs.push(`CHEMIN ABSENT dans ${court} : ${m[1]}`);
+      if (m[2]) griefs.push(`LINE NUMBER in ${court}: ${m[1]}${m[2]} (it drifts: cite the file or the symbol)`);
+      if (m[1].includes("/") && !cheminExiste(m[1], depot, carnet)) griefs.push(`MISSING PATH in ${court}: ${m[1]}`);
     }
   }
   return griefs;
@@ -115,5 +115,5 @@ for (const projet of projets) {
   total += griefs.length;
   if (griefs.length > 0) console.log(`${projet}\n  ${griefs.join("\n  ")}`);
 }
-console.log(total === 0 ? `AUCUN GRIEF sur ${projets.length} carnets` : `${total} griefs`);
+console.log(total === 0 ? `NO ISSUE in ${projets.length} notebooks` : `${total} issues`);
 process.exit(total === 0 ? 0 : 1);

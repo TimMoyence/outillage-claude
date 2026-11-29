@@ -16,6 +16,6 @@ test("LEC-4.7 · le } qui ferme un ${…} ne ferme ni le groupe ni la boucle", (
     `for i in 1; do cd ${seul}; echo \${i:- }; done | cat; git rm a.md`,
   ])
     assert.equal(depuis(partage, commande), refusDuPartage, `${commande} a franchi le garde`);
-  assert.match(depuis(partage, `ls | { echo \${v:- }; cd ${seul}; }; git rm a.md`) ?? "", /^le dossier où ce git s'exécute ne se lit pas/);
+  assert.match(depuis(partage, `ls | { echo \${v:- }; cd ${seul}; }; git rm a.md`) ?? "", /^the folder this git runs in cannot be read/);
   assert.equal(depuis(partage, `{ cd ${seul}; echo \${v:- }; }; git rm a.md`), null);
 });

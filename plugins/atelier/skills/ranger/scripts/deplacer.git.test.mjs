@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { contenus, depot, ranger, statutGit } from "./depot-de-test.mjs";
+import { contenus, depot, ranger, statutGit } from "./depot.support.mjs";
 
 const SUIVIS = { "src/a.ts": "export const a = 1;\n", "src/b.ts": "import { a } from './a';\nexport const b = a;\n" };
 const NON_SUIVI = { "src/neuf.ts": "export const n = 1;\n" };
@@ -13,7 +13,7 @@ test("RNG-04 · --a-blanc décrit chaque déplacement et chaque réécriture san
   assert.deepEqual(
     {
       code: sortie.code,
-      decrit: ["src/a.ts → src/x/a.ts", "src/neuf.ts → src/x/neuf.ts", "réécrit src/b.ts"].map((ligne) => sortie.texte.includes(ligne)),
+      decrit: ["src/a.ts → src/x/a.ts", "src/neuf.ts → src/x/neuf.ts", "rewrites src/b.ts"].map((ligne) => sortie.texte.includes(ligne)),
       statut: statutGit(racine),
       fichiers: contenus(racine, ["src/b.ts", "src/x/a.ts"]),
     },

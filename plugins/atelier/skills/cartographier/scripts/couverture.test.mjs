@@ -49,8 +49,8 @@ test("chaque rôle a un cas, permis ou refusé, sur chaque geste de chaque écra
   document.cas = document.cas.filter((cas) => cas.id !== "CAS-003");
   document.roles.push("collaborateur");
   const griefs = griefsDeLaCarte(document, racine).join("\n");
-  assert.match(griefs, /dirigeant · E-dossier · G-ouvrir sans cas/);
-  assert.match(griefs, /collaborateur · E-dossier · G-valider sans cas/);
+  assert.match(griefs, /dirigeant · E-dossier · G-ouvrir without a case/);
+  assert.match(griefs, /collaborateur · E-dossier · G-valider without a case/);
   assert.doesNotMatch(griefs, /expert · E-dossier/);
 });
 
@@ -73,10 +73,10 @@ test("un cas n'est couvert que par un test e2e réel dont le titre porte son ide
     { id: "CAS-008", role: "expert", ecran: "E-dossier", geste: "G-ouvrir", attendu: "autorise", e2e: "e2e/dossier.spec.ts :: CAS-003 · le dirigeant ouvre le dossier" },
   );
   const griefs = griefsDeLaCarte(document, racine).join("\n");
-  assert.match(griefs, /CAS-004 sans test e2e/);
-  assert.match(griefs, /CAS-006 : e2e\/absent\.spec\.ts n'existe pas/);
-  assert.match(griefs, /CAS-007 : e2e\/dossier\.spec\.ts ne contient pas « CAS-007 · inventé »/);
-  assert.match(griefs, /CAS-008 : le titre « CAS-003 · le dirigeant ouvre le dossier » ne porte pas CAS-008/);
+  assert.match(griefs, /CAS-004 without an e2e test/);
+  assert.match(griefs, /CAS-006: e2e\/absent\.spec\.ts does not exist/);
+  assert.match(griefs, /CAS-007: e2e\/dossier\.spec\.ts does not contain "CAS-007 · inventé"/);
+  assert.match(griefs, /CAS-008: the title "CAS-003 · le dirigeant ouvre le dossier" does not carry CAS-008/);
   assert.doesNotMatch(griefs, /^CAS-00[123] /m);
 });
 
@@ -85,14 +85,14 @@ test("un cas qui nomme un rôle, un écran, un geste ou un attendu inconnu est r
   const document = carte();
   document.cas.push({ id: "CAS-009", role: "stagiaire", ecran: "E-paie", geste: "G-payer", attendu: "peut-être", e2e: null });
   const griefs = griefsDeLaCarte(document, racine).join("\n");
-  assert.match(griefs, /CAS-009 : rôle inconnu stagiaire/);
-  assert.match(griefs, /CAS-009 : écran inconnu E-paie/);
-  assert.match(griefs, /CAS-009 : attendu « peut-être » au lieu de autorise ou refuse/);
+  assert.match(griefs, /CAS-009: unknown role stagiaire/);
+  assert.match(griefs, /CAS-009: unknown screen E-paie/);
+  assert.match(griefs, /CAS-009: attendu "peut-être" instead of autorise or refuse/);
 });
 
 test("une carte sans rôle, sans écran ou sans cas n'est jamais couverte", () => {
   const racine = depot();
-  assert.deepEqual(griefsDeLaCarte({ depot: "x" }, racine), ["carte vide : aucun rôle, aucun écran, aucun cas"]);
+  assert.deepEqual(griefsDeLaCarte({ depot: "x" }, racine), ["empty map: no role, no screen, no case"]);
 });
 
 test("la ligne de commande rend COUVERT sur une carte complète, sinon la couverture et sort en 1", () => {
@@ -102,12 +102,12 @@ test("la ligne de commande rend COUVERT sur une carte complète, sinon la couver
   writeFileSync(chemin, JSON.stringify(document));
   const incomplet = spawnSync(process.execPath, [SCRIPT, chemin], { cwd: dirname(racine), encoding: "utf8" });
   assert.equal(incomplet.status, 1);
-  assert.match(incomplet.stdout, /CAS-004 sans test e2e/);
-  assert.match(incomplet.stdout, /couverture : 3\/4 cas/);
+  assert.match(incomplet.stdout, /CAS-004 without an e2e test/);
+  assert.match(incomplet.stdout, /coverage: 3\/4 cases/);
   writeFileSync(join(racine, "e2e", "ouvrir.spec.ts"), "test('CAS-004 · l'expert ouvre le dossier', () => {});\n");
   document.cas[1].e2e = "e2e/ouvrir.spec.ts :: CAS-004 · l'expert ouvre le dossier";
   writeFileSync(chemin, JSON.stringify(document));
   const complet = spawnSync(process.execPath, [SCRIPT, chemin], { cwd: dirname(racine), encoding: "utf8" });
-  assert.equal(complet.stdout, "COUVERT : 4/4 cas, 2 rôles, 1 écran(s), 2 geste(s)\n");
+  assert.equal(complet.stdout, "COUVERT: 4/4 cases, 2 roles, 1 screen(s), 2 move(s)\n");
   assert.equal(complet.status, 0);
 });

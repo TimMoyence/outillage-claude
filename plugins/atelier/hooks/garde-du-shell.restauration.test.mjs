@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { depotGit, git, jugeDepuis } from "./essais-de-la-garde.mjs";
 
-const REFUS = /^`git restore` sous cette forme jette du travail non commité/;
+const REFUS = /^`git restore` in this form discards uncommitted work/;
 
 test("LEC-4.5 · restaurer un fichier absent passe, écraser un fichier présent reste refusé", () => {
   const chemins = ["a.md", "present.md", "lien.md", "indexe.md", "retire.md", "absent/x.md", "specs/c.md", "fichier/x.md", "lienparent/x.md", "sous/y.md", "dossier.md", "x*.md", "vide/z.md"];

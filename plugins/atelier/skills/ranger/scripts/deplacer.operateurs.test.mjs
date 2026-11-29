@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { depot, ranger } from "./depot-de-test.mjs";
+import { depot, ranger } from "./depot.support.mjs";
 
 test("RNG-03 · une chaîne sans aucun nom de chemin ('*', '**', '/*', '/**') n'est pas un glob, un vrai glob reste jugé", () => {
   const fichiers = {
@@ -15,7 +15,7 @@ test("RNG-03 · une chaîne sans aucun nom de chemin ('*', '**', '/*', '/**') n'
   const avecVraiGlob = ranger(depot(fichiers), plan);
 
   assert.deepEqual(
-    [sansVraiGlob.code, avecVraiGlob.code, avecVraiGlob.texte.includes("eslint.config.js:1 le glob *.cjs change"), avecVraiGlob.texte.includes("src/formule.ts")],
+    [sansVraiGlob.code, avecVraiGlob.code, avecVraiGlob.texte.includes("eslint.config.js:1 the glob *.cjs changes"), avecVraiGlob.texte.includes("src/formule.ts")],
     [0, 1, true, false],
     `${sansVraiGlob.texte}${avecVraiGlob.texte}`,
   );

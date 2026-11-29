@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { depotGit, jugeDepuis } from "./essais-de-la-garde.mjs";
 
 const AMBIGUE =
-  "une accolade `{` dans `${…}` se lit autrement sous bash, qui ferme au premier `}`, que sous zsh, qui l'imbrique : la garde ne sait plus où ferment les groupes. Cite la valeur (`\"${v:-{}\"`).";
+  "a brace `{` inside `${…}` reads differently under bash, which closes at the first `}`, than under zsh, which nests it: the guard no longer knows where the groups close. Quote the value (`\"${v:-{}\"`).";
 
 test("LEC-4.7 · un { nu dans ${…} se refuse, et $${ n'ouvre pas de ${", () => {
   const partage = depotGit({ "a.md": "a\n" });

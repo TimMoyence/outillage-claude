@@ -34,11 +34,11 @@ export const proseDe = (message) =>
 const mots = (source) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})(?![\\p{L}\\p{N}])`, "iu");
 const debutDeMot = (source) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})`, "iu");
 
-const QUESTION = "une question en prose";
-const OFFRE = "une offre ou une attente";
-const SEAU = "un seau de reste";
-const RANGE = "un rouge rangé hors de soi";
-const NON_MESURE = "une affirmation non mesurée";
+const QUESTION = "a question in prose";
+const OFFRE = "an offer or a wait";
+const SEAU = "a leftovers bucket";
+const RANGE = "a red filed away from oneself";
+const NON_MESURE = "an unmeasured claim";
 
 const entourage = (prose, debut, longueur) =>
   prose.slice(Math.max(0, debut - 60), debut + longueur).replace(/\s+/g, " ").trim();
@@ -51,11 +51,13 @@ const parMotif = (motif, raison) => ({
   },
 });
 
-const AUTRUI = mots("autres? sessions?|sessions? voisines?|(?:la|une|d['’]une|de la) voisine");
-const ROUGE = debutDeMot("rouge|rougi|échou|échec|cass|erreur|fail|KO(?![\\p{L}])|clone");
-const REPARE = debutDeMot("corrig|répar|réglé|verdi");
+const AUTRUI = mots(
+  "autres? sessions?|sessions? voisines?|(?:la|une|d['’]une|de la) voisine|another session|other sessions?|neighbou?r(?:ing)? sessions?|(?:the|a) neighbou?r",
+);
+const ROUGE = debutDeMot("rouge|rougi|échou|échec|cass|erreur|fail|KO(?![\\p{L}])|clone|red(?![\\p{L}])|break|broke|error");
+const REPARE = debutDeMot("corrig|répar|réglé|verdi|fix|repair|green");
 
-const NEGATION = /(?:\bpas\b|\brien\b|\bjamais\b|\bsans\b|\bnon\b)[^.!?;\n]{0,20}$/iu;
+const NEGATION = /(?:\bpas\b|\brien\b|\bjamais\b|\bsans\b|\bnon\b|\bnot\b|\bno\b|\bnever\b|\bwithout\b|n['’]t\b)[^.!?;\n]{0,20}$/iu;
 const REPARE_PARTOUT = new RegExp(REPARE.source, `${REPARE.flags}g`);
 
 const repareSansNegation = (bloc) =>
@@ -84,6 +86,9 @@ const FORMES = [
         "(?<!ce que )je peux|ce que je peux(?! (?:lire|voir|mesurer|constater|affirmer|dire|établir))|je pourr(?:ai|ais|ions)|feu vert|compte pour (?:toi|vous)|une fois que (?:tu|vous) (?:l['’]|les? |la )?(?:aur|ser)(?:as|ez)",
         "j['’]attends|ton accord|votre accord|ta validation|votre validation|c['’]est (?:ta|votre) décision",
         "à (?:toi|vous) de (?:voir|choisir|trancher|lancer|jouer)|de (?:ton|votre) côté|(?:te|vous) revient|(?:te|vous) reviennent",
+        "would you like|do you want|want me to|shall I|should I|let me know|tell me|if you (?:want|like|prefer)|I could",
+        "(?<!what )I can(?! (?:see|read|measure|confirm|show|state|say))|green light|go-ahead|your (?:approval|call|decision|validation)",
+        "up to you|on your (?:side|end)|I(?:['’]m| am) waiting|waiting for (?:you|your)|once you(?:['’]ve| have)",
       ].join("|"),
     ),
     OFFRE,
@@ -94,6 +99,8 @@ const FORMES = [
         "à arbitrer|à trancher|hors lot|hors (?:du )?périmètre|hors scope|points? ouverts?|à valider|choix de ma part",
         "écarts? à connaître|limites? connues?|restent? rouges?|flaky|intermittente?s?",
         "dans un second temps|ultérieurement|plus tard|(?:dans |lors d['’]|pour |à )une prochaine (?:session|PR|passe)|(?:à|dans|lors de) la prochaine (?:session|PR|passe)",
+        "out of scope|to be decided|open (?:points?|questions?)|known (?:limitations?|limits?|issues?)|still red|flaky|intermittent(?:ly)?",
+        "later|next time|follow-up (?:PR|session|pass)|(?:in|for|during) (?:a|the) (?:next|future) (?:session|PR|pass)",
       ].join("|"),
     ),
     SEAU,
@@ -105,13 +112,17 @@ const FORMES = [
         "pré-?existante?s?|hors de (?:mes|mon|ce|nos) lots?|hors (?:de )?mon diff|pas dans (?:mon|le) diff",
         "ne (?:vien|provien)(?:nen)?t pas de (?:mes|mon|nos|ce)|n['’](?:est|sont) pas (?:à moi|de moi|le mien|les miens|de mon fait)",
         "pas (?:de|dans) mon lot|(?:est|sont|étai(?:en)?t) à (?:une |d['’])autres? sessions?|existai(?:en)?t (?:déjà )?avant (?:ce|mon|le) lot",
+        "pre-?existing|not (?:in|from) my (?:diff|batch|changes?)|outside (?:my|this) (?:batch|diff)|not mine",
+        "(?:belongs?|belonged) to (?:another|other) sessions?|existed (?:already )?before (?:this|my|the) batch",
       ].join("|"),
     ),
     RANGE,
   ),
   rougeChezAutrui,
   parMotif(
-    mots("probablement|improbable|sans doute|a priori|normalement|en contrepartie|devrait (?:passer|marcher|fonctionner|suffire)"),
+    mots(
+      "probablement|improbable|sans doute|a priori|normalement|en contrepartie|devrait (?:passer|marcher|fonctionner|suffire)|probably|likely|unlikely|presumably|in theory|should (?:pass|work|be enough|suffice)",
+    ),
     NON_MESURE,
   ),
 ];
@@ -120,12 +131,12 @@ export const refusDeLaReponse = (message, humain = HUMAIN_PAR_DEFAUT) => {
   const prose = proseDe(message);
   const trouvees = FORMES.map(({ raison, trouve }) => ({ raison, extrait: trouve(prose) })).filter(({ extrait }) => extrait !== null);
   if (trouvees.length === 0) return null;
-  const raisons = trouvees.map(({ raison, extrait }) => `${raison} (« ${extrait} »)`).join(" ; ");
+  const raisons = trouvees.map(({ raison, extrait }) => `${raison} ("${extrait}")`).join("; ");
   return (
-    `fin de tour refusée : ${raisons}. Une question à ${humain} se POSE par AskUserQuestion et ne porte que sur une décision produit, ` +
-    "jamais sur quoi faire ni sur la suite. Ce qui reste se fait dans ce tour : tout rouge de la session ou d'avant elle se corrige, celui d'une voisine compris. " +
-    "Un fichier qu'une voisine a touché ne s'attend pas : relis-le juste avant de l’éditer, pour ne rien effacer de ses modifications. " +
-    "Un passage long se lance en fond avec sa durée annoncée et se rapporte à sa fin. Une affirmation se mesure ou se retire. Réécris la réponse entière, sans ces formes : elle remplace la précédente, rien de ce qu'elle établissait ne se perd. Ou pose la question par l'outil."
+    `end of turn refused: ${raisons}. A question to ${humain} is ASKED through AskUserQuestion and only about a product decision, ` +
+    "never about what to do or what comes next. What remains is done in this turn: every red of the session or from before it gets fixed, a neighbour's included. " +
+    "A file a neighbour touched is not waited on: re-read it just before editing, so none of their changes are lost. " +
+    "A long passage runs in the background with its duration announced and is reported when it ends. A claim is measured or withdrawn. Rewrite the whole answer without these forms: it replaces the previous one, and nothing it established is lost. Or ask the question through the tool."
   );
 };
 
@@ -133,11 +144,11 @@ export const refusDuLivre = (message, racine, transcription) => {
   if (!annonceLivre(message)) return null;
   const chemins = tasklistsDeLaSession(transcription, racine);
   if (chemins.length === 0)
-    return "LIVRÉ sans task list : aucune task list écrite ou jugée par `etat-du-lot.mjs` dans cette session. Le travail continue jusqu'à LIVRABLE.";
+    return "Delivered without a task list: no task list was written or judged by `etat-du-lot.mjs` in this session. The work goes on until LIVRABLE.";
   const griefs = chemins.flatMap((chemin) =>
     lotsDe(chemin).flatMap((lot) => griefsDuLivrable(lot, racineDuLot(lot, chemin, racine), chemin).map((grief) => `${lot.lot} · ${grief}`)),
   );
-  return griefs.length === 0 ? null : `LIVRÉ refusé, la task list ne le porte pas : ${griefs.join(" ; ")}. Le travail continue jusqu'à LIVRABLE.`;
+  return griefs.length === 0 ? null : `Delivered refused, the task list does not carry it: ${griefs.join("; ")}. The work goes on until LIVRABLE.`;
 };
 
 const CODE = /\.(?:[cm]?[jt]sx?|py|sh|sql|prisma|html|css|scss|vue|svelte|go|rs|java|kt|rb|php)$/;
@@ -146,14 +157,14 @@ const ecritDuCode = (ecrits) => ecrits.some((chemin) => CODE.test(chemin));
 const rapportManquant = (ecrits, message) =>
   !ecritDuCode(ecrits) || annonceUnVerdict(message)
     ? null
-    : "Sous livrer, un tour qui a écrit du code se clôt sur le rapport de la skill, titré `## Livré — <écran>` quand `etat-du-lot.mjs` juge sa task list LIVRABLE, ou `## Bloqué — <écran>` avec sa question. Continue la boucle jusque-là.";
+    : "Under livrer, a turn that wrote code closes on the skill's report, titled `## Delivered — <screen>` when `etat-du-lot.mjs` judges its task list LIVRABLE, or `## Blocked — <screen>` with its question. Keep looping until then.";
 
 export const rappelDeCloture = (ecrits, dupAst) => {
   if (!ecritDuCode(ecrits)) return null;
   const script = (nom) => `\`node ${fileURLToPath(new URL(`../skills/livrer/scripts/${nom}.mjs`, import.meta.url))} <base>\``;
-  const duplication = dupAst ? `par \`pnpm dup:ast\` puis ${script("formes")}` : `par ${script("formes")}`;
+  const duplication = dupAst ? `with \`pnpm dup:ast\` then ${script("formes")}` : `with ${script("formes")}`;
   return (
-    `Avant de clôturer, audite et revalide le code produit : fonctionnalités terminées, simplicité KISS/DRY, responsabilités claires, logique métier unique entre front et back et échanges par routes précisément typés. Recherche les duplications sémantiques, au-delà du texte ${duplication} ; centralise les calculs et leurs gardes, cherche ce que le lot laisse sans lecteur par ${script("sans-lecteur")} et supprime-le, refactorise utilement et vérifie les comportements visibles ainsi que les cas limites des fonctions nouvelles. Corrige les écarts, relance les contrôles pertinents et signale les limites restantes ; supprime uniquement les task lists entièrement terminées lorsque la validation est acquise. Ce rappel n'exige ni commit ni push.`
+    `Before closing, audit and revalidate the code produced: finished features, KISS/DRY simplicity, clear responsibilities, a single business logic between front end and back end, and exchanges through precisely typed routes. Look for semantic duplications beyond the text ${duplication}; centralise computations and their guards, find what the batch leaves without a reader with ${script("sans-lecteur")} and delete it, refactor where useful, and check visible behaviours and the edge cases of the new functions. Fix the gaps, rerun the relevant checks and report the remaining limits; delete only fully finished task lists once validation is secured. This reminder requires neither a commit nor a push.`
   );
 };
 
@@ -195,7 +206,7 @@ function juger() {
     process.stderr.write(`${ETIQUETTE_DE_LA_GARDE} ${refus.join("\n\n")}\n`);
     process.exitCode = 2;
   } catch (panne) {
-    process.stderr.write(`${ETIQUETTE_DE_LA_GARDE} panne, réponse laissée passer : ${panne}\n`);
+    process.stderr.write(`${ETIQUETTE_DE_LA_GARDE} failure, answer let through: ${panne}\n`);
   }
 }
 

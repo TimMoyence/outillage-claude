@@ -30,7 +30,7 @@ test("un export ajouté par le lot que rien ne lit se signale, et passe dès qu'
   const ajout = { "src/taux.ts": "export const tauxDeMarge = (marge: number, ca: number) => marge / ca;\n" };
   const seul = juger(depot({ "src/index.ts": "export const rien = 1;\n" }, ajout));
   assert.equal(seul.status, 1, seul.stdout + seul.stderr);
-  assert.match(seul.stdout, /^ {2}tauxDeMarge {2}src\/taux\.ts:1 {2}aucun lecteur$/m);
+  assert.match(seul.stdout, /^ {2}tauxDeMarge {2}src\/taux\.ts:1 {2}no reader$/m);
   assert.match(seul.stdout, /^SANS_LECTEUR=1 /m);
   const lu = juger(depot({ "src/index.ts": "export const rien = 1;\n" }, { ...ajout, "src/fiche.ts": 'import { tauxDeMarge } from "./taux";\nexport const fiche = () => tauxDeMarge(1, 2);\n', "src/main.ts": 'import { fiche } from "./fiche";\nfiche();\n' }));
   assert.equal(lu.status, 0, lu.stdout);
@@ -44,14 +44,14 @@ test("un export dont le lot retire le dernier lecteur se signale, même dans un 
   );
   const sortie = juger(racine);
   assert.equal(sortie.status, 1, sortie.stdout);
-  assert.match(sortie.stdout, /^ {2}ancienCalcul {2}src\/ancien\.ts:1 {2}aucun lecteur$/m);
+  assert.match(sortie.stdout, /^ {2}ancienCalcul {2}src\/ancien\.ts:1 {2}no reader$/m);
 });
 
 test("un export que seuls des tests lisent se signale comme tel", () => {
   const racine = depot({ "src/main.ts": "console.log(1);\n" }, { "src/taux.ts": "export enum Niveau { Bas, Haut }\n", "src/taux.test.ts": 'import { Niveau } from "./taux";\nNiveau.Bas;\n' });
   const sortie = juger(racine);
   assert.equal(sortie.status, 1, sortie.stdout);
-  assert.match(sortie.stdout, /^ {2}Niveau {2}src\/taux\.ts:1 {2}lu seulement par des tests$/m);
+  assert.match(sortie.stdout, /^ {2}Niveau {2}src\/taux\.ts:1 {2}read only by tests$/m);
 });
 
 test("un outil de test, qui importe un framework de test, n'a pas à être lu par la production", () => {
@@ -76,7 +76,7 @@ test("en Python et en PHP, un nom lu dans son propre fichier ou par une chaîne 
   );
   const sortie = juger(racine);
   assert.equal(sortie.status, 1, sortie.stdout);
-  assert.match(sortie.stdout, /^ {2}oublie {2}outils\/calcul\.py:13 {2}aucun lecteur$/m);
+  assert.match(sortie.stdout, /^ {2}oublie {2}outils\/calcul\.py:13 {2}no reader$/m);
   assert.doesNotMatch(sortie.stdout, /aide|principal|smc_init|civicrm_api3/);
 });
 

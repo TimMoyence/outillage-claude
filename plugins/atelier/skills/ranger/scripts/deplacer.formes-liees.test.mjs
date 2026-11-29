@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { depot, ranger, statutGit } from "./depot-de-test.mjs";
+import { depot, ranger, statutGit } from "./depot.support.mjs";
 
 test("RNG-03 · createRequire(import.meta.url) rangé sous un autre nom que require est refusé, et rien ne bouge", () => {
   const racine = depot({
@@ -12,7 +12,7 @@ test("RNG-03 · createRequire(import.meta.url) rangé sous un autre nom que requ
   const sortie = ranger(racine, { deplacements: { "scripts/garde.test.mjs": "scripts/gardes/garde.test.mjs" } });
 
   assert.deepEqual(
-    { code: sortie.code, cause: sortie.texte.includes("scripts/garde.test.mjs:1 construit un chemin depuis import.meta.url hors d'une forme reconnue"), statut: statutGit(racine) },
+    { code: sortie.code, cause: sortie.texte.includes("scripts/garde.test.mjs:1 builds a path from import.meta.url outside a recognised form"), statut: statutGit(racine) },
     { code: 1, cause: true, statut: "" },
     sortie.texte,
   );
@@ -27,7 +27,7 @@ test("RNG-03 · un glob relatif sans nom ('./*') désigne le dossier du lecteur 
   const sortie = ranger(racine, { deplacements: { "scripts/a.mjs": "scripts/sujet/a.mjs" } });
 
   assert.deepEqual(
-    { code: sortie.code, cause: sortie.texte.includes("scripts/liste.mjs:1 le glob ./* change (sortants : scripts/a.mjs"), statut: statutGit(racine) },
+    { code: sortie.code, cause: sortie.texte.includes("scripts/liste.mjs:1 the glob ./* changes (outgoing: scripts/a.mjs"), statut: statutGit(racine) },
     { code: 1, cause: true, statut: "" },
     sortie.texte,
   );

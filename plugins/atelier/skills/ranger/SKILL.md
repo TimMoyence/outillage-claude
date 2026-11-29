@@ -1,15 +1,15 @@
 ---
 name: ranger
-description: Déplacer des fichiers d'un dépôt TypeScript ou Angular en réécrivant chaque chemin qui les désigne. À utiliser quand un dossier dépasse le plafond d'entrées que juge le dépôt, quand on découpe un dossier par sujet, ou pour tout « déplace », « range », « découpe ce dossier ». Jamais un git mv ou un mv à la main.
+description: Move files of a TypeScript or Angular repository while rewriting every path that designates them. Use when a folder exceeds the entry cap the repository judges, when splitting a folder by topic, or for any "move", "tidy up", "split this folder". Never a git mv or a mv by hand.
 ---
 
 # ranger
 
-Un dossier se découpe par sujet, jamais par type de fichier : `domain/seance/`, pas `domain/ports/`. Un fichier et son `.spec` restent côte à côte.
+A folder is split by topic, never by file type: `domain/session/`, not `domain/ports/`. A file and its `.spec` stay side by side.
 
-## Le plan
+## The plan
 
-Un JSON hors du dépôt (le scratchpad) :
+A JSON outside the repository (the scratchpad):
 
 ```json
 {
@@ -20,14 +20,14 @@ Un JSON hors du dépôt (le scratchpad) :
 }
 ```
 
-- `deplacements` liste chaque fichier, avec son `.spec`, son `.html` et son `.scss`.
-- `dossiers` déclare un dossier qui disparaît et que des chemins écrits depuis la racine désignent encore.
-- `reecritures` remplace un texte que le script ne sait pas lire (chemin construit par morceaux, glob) ; un remplacement qui ne trouve rien est refusé.
-- `globs_acceptes` accepte qu'un glob change de périmètre, par sa clé `fichier → glob` après réécriture.
+- `deplacements` lists each file, with its `.spec`, its `.html` and its `.scss`.
+- `dossiers` declares a folder that disappears and that paths written from the root still designate.
+- `reecritures` replaces a text the script cannot read (path built in pieces, glob); a replacement that finds nothing is refused.
+- `globs_acceptes` accepts that a glob changes scope, by its key `file → glob` after rewriting.
 
-## Le geste
+## The move
 
-1. `node <cette skill>/scripts/deplacer.mjs <plan.json> --a-blanc` depuis le dépôt : chaque déplacement et chaque fichier réécrit, rien n'est écrit.
-2. Un refus nomme sa cause (`fichier:ligne`) et la forme qui passe : on corrige le plan, jamais le dépôt à la main.
-3. Sans `--a-blanc` : réécriture, puis `git mv` (l'historique suit).
-4. La suite complète du dépôt juge ce que le script ne voit pas statiquement : un chemin construit par segments ou par gabarit.
+1. `node ${CLAUDE_PLUGIN_ROOT}/skills/ranger/scripts/deplacer.mjs <plan.json> --a-blanc` from the repository: each move and each rewritten file, nothing is written.
+2. A refusal names its cause (`file:line`) and the form that passes: fix the plan, never the repository by hand.
+3. Without `--a-blanc`: rewriting, then `git mv` (history follows).
+4. The repository's full suite judges what the script cannot see statically: a path built from segments or from a template.

@@ -1,27 +1,27 @@
 ---
 name: memoire
-description: Convention et contrôle des carnets de mémoire de Claude Code (`~/.claude/projects/*/memory/`). À utiliser avant d'écrire, de modifier ou de supprimer une fiche ou un `MEMORY.md`, puis pour vérifier le carnet. Jamais pour le code d'un dépôt.
+description: Convention and check of Claude Code's memory notebooks (`~/.claude/projects/*/memory/`). Use before writing, modifying or deleting a note or a `MEMORY.md`, then to check the notebook. Never for a repository's code.
 ---
 
 # memoire
 
-Une seule convention pour tous les projets. `MEMORY.md` de chaque projet est un routeur : il dit dans quelle fiche regarder, il ne contient aucun savoir.
+One convention for all projects. Each project's `MEMORY.md` is a router: it says which note to look in, it holds no knowledge.
 
-## Ce qui entre, ce qui sort
+## What goes in, what goes out
 
-- **Entre** : une décision ou une préférence de l'humain qui décide, ou un piège dont la redécouverte coûte nettement plus cher que la vérification, et que ni le code, ni un test, ni un lint, ni un hook, ni `~/.claude/CLAUDE.md`, ni le `CLAUDE.md` du dépôt, ni une skill ne tient.
-- **Sort** : dès qu'un de ces mécanismes la tient, ou qu'elle contredit `~/.claude/CLAUDE.md` (qui prime). La fiche se supprime, elle ne se garde pas « encodée ».
-- **Sort aussi** : l'état d'un chantier (task list, plan en cours, « pas encore poussé »), un récit d'incident, une URL non revérifiée. Ce qui est fini se lit dans git.
+- **In**: a decision or a preference of the human who decides, or a trap whose rediscovery costs clearly more than its check, and that neither the code, nor a test, nor a lint, nor a hook, nor the atelier rules, nor the user's `~/.claude/CLAUDE.md`, nor the repository's `CLAUDE.md`, nor a skill holds.
+- **Out**: as soon as one of these mechanisms holds it, or it contradicts the user's `~/.claude/CLAUDE.md` (which prevails). The note is deleted, not kept "encoded".
+- **Out as well**: the state of a piece of work (task list, plan in progress, "not pushed yet"), an incident story, a URL not rechecked. What is finished is read in git.
 
-## Forme
+## Shape
 
-- Frontmatter `name` (= nom du fichier), `description` (une ligne, sert au rappel), `type` : `user | feedback | project | reference`.
-- Dix lignes non vides au plus : fait → mécanisme → preuve.
-- Une preuve cite un fichier qui existe, ou un symbole retrouvable par `git grep`, jamais un numéro de ligne : il dérive au premier rangement.
-- Aucun compte qui se périme : on garde la commande qui le produit. Une date ne sert qu'à dater une décision de l'humain.
+- Frontmatter `name` (= file name), `description` (one line, used for recall), `type`: `user | feedback | project | reference`.
+- Ten non-empty lines at most: fact → mechanism → evidence.
+- Evidence cites a file that exists, or a symbol findable with `git grep`, never a line number: it drifts at the first tidy-up.
+- No count that goes stale: keep the command that produces it. A date only serves to date a decision of the human.
 
-## Contrôle
+## Check
 
-`node <cette skill>/scripts/verifier.mjs [fragment du nom de projet]`, après toute écriture dans un carnet.
+`node ${CLAUDE_PLUGIN_ROOT}/skills/memoire/scripts/verifier.mjs [project name fragment]`, after any write in a notebook.
 
-Il refuse, dans chaque carnet : une fiche non routée, un lien mort, un champ absent, un `type` hors taxonomie, un `name` qui ne vaut pas le fichier, une fiche de plus de dix lignes, un routeur de plus de soixante, un chemin cité qui n'existe ni dans le dépôt, ni chez ses voisins, ni dans le carnet, et un numéro de ligne.
+It refuses, in each notebook: an unrouted note, a dead link, a missing field, a `type` outside the taxonomy, a `name` that does not match the file, a note over ten lines, a router over sixty, a cited path that exists neither in the repository, nor in its neighbours, nor in the notebook, and a line number.

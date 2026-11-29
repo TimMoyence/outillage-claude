@@ -9,8 +9,8 @@ import { depotGit, juge, jugeDepuis } from "./essais-de-la-garde.mjs";
 
 const PARTAGE = { ...PROFIL_GENERIQUE, arbrePartage: true };
 const ILLISIBLE =
-  "le dossier où ce git s'exécute ne se lit pas avant exécution (`cd` vers une cible absente, à variable, à option ou sans argument, `-C` à variable, `--git-dir`, `--work-tree`, `GIT_DIR`, `GIT_WORK_TREE`) : " +
-  "la garde ne sait pas quel dépôt il touche. `cd <dossier existant> && git …` ou `git -C <dossier littéral> …`.";
+  "the folder this git runs in cannot be read before execution (`cd` to a missing target, a variable, an option or no argument, `-C` with a variable, `--git-dir`, `--work-tree`, `GIT_DIR`, `GIT_WORK_TREE`): " +
+  "the guard does not know which repository it touches. `cd <existing folder> && git …` or `git -C <literal folder> …`.";
 
 test("LEC-4.7 · un segment git se juge dans le dépôt où il s'exécute, -C et cd de la chaîne compris", () => {
   const hors = mkdtempSync(join(tmpdir(), "garde-hors-"));

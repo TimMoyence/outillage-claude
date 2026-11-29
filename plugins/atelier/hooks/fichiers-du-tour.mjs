@@ -25,8 +25,9 @@ const titre = (mots) => {
   const motif = new RegExp(`^#{1,3}[ \\t]+(?:${mots})(?![\\p{L}\\p{N}])`, "mu");
   return (texte) => motif.test(texte.replace(/```[\s\S]*?```/g, " "));
 };
-export const annonceLivre = titre("Livré");
-export const annonceUnVerdict = titre("Livré|Bloqué");
+const EN_TITRE = "(?=[ \\t]*(?:[—–:-]|$))";
+export const annonceLivre = titre(`Livré|Delivered${EN_TITRE}`);
+export const annonceUnVerdict = titre(`Livré|Bloqué|Delivered${EN_TITRE}|Blocked${EN_TITRE}`);
 export const ETIQUETTE_DE_LA_GARDE = "[garde-de-la-reponse]";
 const REFUS_DE_LA_GARDE = (texte) => /^\s*Stop hook feedback/.test(texte) && texte.includes(ETIQUETTE_DE_LA_GARDE);
 

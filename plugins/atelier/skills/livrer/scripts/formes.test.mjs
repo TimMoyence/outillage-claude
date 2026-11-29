@@ -75,7 +75,7 @@ test("un calcul du lot qui reprend sous d'autres noms la forme d'un calcul exist
     assert.equal(sortie.status, 1, `${extension} : ${sortie.stdout}${sortie.stderr}`);
     assert.match(sortie.stdout, new RegExp(`src/remise\\.${extension}:\\d+`), extension);
     assert.match(sortie.stdout, new RegExp(`src/marge\\.${extension}:\\d+`), extension);
-    assert.match(sortie.stdout, /^FORMES=1 groupe\(s\) qui touchent le lot/m, extension);
+    assert.match(sortie.stdout, /^FORMES=1 group\(s\) touching the batch/m, extension);
   }
 });
 
@@ -94,7 +94,7 @@ test("une méthode ou une constante métier différente sépare deux formes", ()
     const racine = depot({ "src/a.ts": calcul("plus", "CENT") }, { "src/b.ts": calcul(methode, constante) });
     const sortie = formes(racine);
     assert.equal(sortie.status, 0, `${methode} ${constante} : ${sortie.stdout}`);
-    assert.match(sortie.stdout, /^FORMES=0 groupe\(s\) qui touchent le lot/m);
+    assert.match(sortie.stdout, /^FORMES=0 group\(s\) touching the batch/m);
   }
 });
 
@@ -104,7 +104,7 @@ test("un calcul recopié en ligne sur les champs d'un objet reprend la forme de 
   const recopie = depot({ "src/calculs.ts": fonction }, { "src/ecran.ts": enLigne(100) });
   const sortie = formes(recopie);
   assert.equal(sortie.status, 1, sortie.stdout);
-  assert.match(sortie.stdout, /src\/calculs\.ts:1-1\n {2}src\/ecran\.ts:1-1 {2}\(lot\)/);
+  assert.match(sortie.stdout, /src\/calculs\.ts:1-1\n {2}src\/ecran\.ts:1-1 {2}\(batch\)/);
   assert.equal(formes(depot({ "src/calculs.ts": fonction }, { "src/ecran.ts": enLigne(1000) })).status, 0);
 });
 
@@ -112,13 +112,13 @@ test("une forme répétée hors du lot ne se rapporte pas", () => {
   const racine = depot({ "src/remise.ts": REMISE_TS, "src/autre.ts": REMISE_TS.replace("remiseAccordee", "autre") }, { "src/neuf.ts": "export const neuf = 1;\n" });
   const sortie = formes(racine);
   assert.equal(sortie.status, 0, sortie.stdout);
-  assert.match(sortie.stdout, /^FORMES=0 groupe\(s\) qui touchent le lot · 3 fichier\(s\) lu\(s\)/m);
+  assert.match(sortie.stdout, /^FORMES=0 group\(s\) touching the batch · 3 file\(s\) read/m);
 });
 
 test("une fonction en double se rapporte une fois, sans chacune de ses expressions", () => {
   const racine = depot({ "src/remise.ts": REMISE_TS }, { "src/marge.ts": MARGE_TS });
   const sortie = formes(racine);
-  assert.equal(sortie.stdout.match(/^forme de /gm)?.length, 1, sortie.stdout);
+  assert.equal(sortie.stdout.match(/^shape of /gm)?.length, 1, sortie.stdout);
 });
 
 test("deux écrans aux balises différentes ne sont pas une forme, les mêmes balises sous d'autres noms en sont une", () => {

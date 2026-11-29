@@ -127,11 +127,11 @@ test("les formes ciblees de boutique passent", () => {
 test("une ecriture de fichier par le shell est refusee", () => {
   refuse(
     ["sed -i '' 's/a/b/' apps/api/src/a.ts", "perl -pi -e 's/a/b/' apps/api/src/a.ts", "awk -i inplace '{print}' a.ts"],
-    /modification de fichier par le shell/,
+    /file modification through the shell/,
   );
   refuse(
     ["python3 - <<EOF\nprint(1)\nEOF", "node <<'EOF'\nx\nEOF", "bash -s <<EOF\nrm a\nEOF", "cat <<'EOF' | python3\nprint(1)\nEOF"],
-    /heredoc qui nourrit un interpréteur/,
+    /heredoc feeding an interpreter/,
   );
   refuse(["cat > a.ts <<'EOF'\nx\nEOF", "echo x > apps/api/src/a.ts", 'echo x > "$LOG"', `echo x > ${SCRATCHPAD}/../../../../../depot/a.ts`], /redirection/);
 });
@@ -147,7 +147,7 @@ test("un heredoc qui ne nourrit qu'un message ou le scratchpad passe", () => {
 test("un refus d'edition nomme la forme sans renvoyer a une section de CLAUDE.md", () => {
   for (const commande of ["sed -i '' 's/a/b/' a.ts", "python3 - <<EOF\nprint(1)\nEOF"]) {
     const refus = juge(commande, cpt) ?? "";
-    assert.match(refus, /Read, Edit et Write/);
+    assert.match(refus, /Read, Edit and Write/);
     assert.doesNotMatch(refus, /CLAUDE\.md/);
   }
   assert.doesNotMatch(juge("DATABASE_URL=postgresql://u:p@h/b pnpm -C apps/api exec prisma migrate deploy", cpt) ?? "", /CLAUDE\.md|Commandes\)/);
@@ -205,7 +205,7 @@ test("un verdict derriere un pipe passe seulement quand un set -o pipefail le pr
       "node --test a.test.mjs | tail # $PIPESTATUS",
       "node --test a.test.mjs | tail; echo '$PIPESTATUS'",
     ],
-    /derrière un pipe/,
+    /behind a pipe/,
   );
 });
 
@@ -221,7 +221,7 @@ test("un verdict derriere un pipe ou par xargs est refuse", () => {
       "node scripts/gate-no-literal-colors.mjs | tail",
       "python3 scripts/count-design-debt.py --fail-on-debt | tail",
     ],
-    /derrière un pipe/,
+    /behind a pipe/,
   );
   refuse(["git diff --name-only | xargs pnpm -C apps/web exec eslint", "printf '%s' x | xargs eslint"], /xargs/);
 });
@@ -262,18 +262,18 @@ test("une suite complete hors commit est refusee, en nommant la forme enchainee 
     "pnpm --dir apps/web exec playwright test",
     "cd apps/web && pnpm exec vitest run --coverage",
   ];
-  refuse(compta, /suite complète hors commit/, cpt);
-  refuse(boutique, /suite complète hors commit/, btq);
-  refuse(["pnpm test", "pnpm lint:fix", "pnpm -C apps/api exec jest"], /suite complète hors commit/);
+  refuse(compta, /full suite outside a commit/, cpt);
+  refuse(boutique, /full suite outside a commit/, btq);
+  refuse(["pnpm test", "pnpm lint:fix", "pnpm -C apps/api exec jest"], /full suite outside a commit/);
   refuse(
     ["sh .husky/pre-push", "bash ./.husky/pre-commit", ".husky/pre-push", "pnpm exec lefthook run pre-push", "lefthook run pre-commit"],
-    /suite complète hors commit/,
+    /full suite outside a commit/,
     btq,
   );
   passe([`sh .husky/pre-push > ${SCRATCHPAD}/p.log 2>&1 && git commit -F ${SCRATCHPAD}/msg -- a.ts`, "lefthook version"], btq);
   assert.match(juge("pnpm test", cpt) ?? "", /pnpm -C <paquet> exec vitest run/);
   assert.match(juge("pnpm test", btq) ?? "", /exec jest <fichiers>/);
-  assert.match(juge("pnpm test") ?? "", /&& git commit -F <msg> -- <chemins>/);
+  assert.match(juge("pnpm test") ?? "", /&& git commit -F <msg> -- <paths>/);
 });
 
 test("la suite complete passe quand elle precede un commit par &&", () => {
@@ -292,7 +292,7 @@ test("la suite complete passe quand elle precede un commit par &&", () => {
       `pnpm test > ${SCRATCHPAD}/s.log 2>&1 || git commit -F ${SCRATCHPAD}/msg -- a.ts`,
       `git commit -F ${SCRATCHPAD}/msg -- a.ts && pnpm test > ${SCRATCHPAD}/s.log 2>&1`,
     ],
-    /suite complète hors commit/,
+    /full suite outside a commit/,
     cpt,
   );
 });
@@ -318,19 +318,19 @@ test("seules les commandes plus longues que le plafond partent en arriere-plan, 
     "gitnexus status",
     "node .gitnexus/run.cjs serve",
   ])
-    assert.match(enFond(commande) ?? "", /plafond de 600 s/, `${commande} a franchi le garde`);
+    assert.match(enFond(commande) ?? "", /600 s ceiling/, `${commande} a franchi le garde`);
   assert.equal(enFond(`caffeinate -i pnpm test:integration > ${SCRATCHPAD}/i.log 2>&1`, BOUTIQUE), null);
 });
 
 test("la base visee ne se devine pas dans compta", () => {
-  refuse(["source apps/api/.env && pnpm -C apps/api exec vitest run a.spec.ts"], /sourcer/, cpt);
-  refuse(["POSTGRES_DB=compta_x && pnpm -C apps/api exec vitest run a.spec.ts"], /n'exporte pas/, cpt);
+  refuse(["source apps/api/.env && pnpm -C apps/api exec vitest run a.spec.ts"], /never source/, cpt);
+  refuse(["POSTGRES_DB=compta_x && pnpm -C apps/api exec vitest run a.spec.ts"], /does not export a lone assignment/, cpt);
   refuse(["DATABASE_URL=postgresql://u:p@h/b pnpm -C apps/api exec prisma migrate deploy"], /URL/, cpt);
 });
 
 test("un binaire hors du depot ou un tsc sans tsconfig est refuse", () => {
-  refuse(["npx tsc --noEmit", "npx eslint a.ts", "pnpm exec tsc --noEmit"], /scripts du dépôt/, btq);
-  refuse(["npx tsc --noEmit"], /scripts du dépôt/);
+  refuse(["npx tsc --noEmit", "npx eslint a.ts", "pnpm exec tsc --noEmit"], /repository's scripts/, btq);
+  refuse(["npx tsc --noEmit"], /repository's scripts/);
   passe(["pnpm exec tsc -p tests/tsconfig.json --noEmit"], btq);
   assert.match(juge("npx tsc --noEmit", cpt) ?? "", /turbo run typecheck/);
 });
@@ -338,7 +338,7 @@ test("un binaire hors du depot ou un tsc sans tsconfig est refuse", () => {
 test("Stryker ne part que sur demande nommee de l'humain, la ou il est en pause", () => {
   refuse(
     ["pnpm --filter @boutique/api test:mutation", "pnpm --dir apps/web exec stryker run", "node scripts/stryker-serial.mjs run"],
-    /en pause/,
+    /is paused/,
     btq,
   );
   passe(["STRYKER_DEMANDE=1 pnpm --filter @boutique/api test:mutation"], btq);
@@ -359,7 +359,7 @@ test("les hooks du depot ne se contournent pas", () => {
       "git config core.hooksPath /dev/null",
       "PUSH_DEMANDE=1 git push --no-verify",
     ],
-    /ne se contournent jamais/,
+    /are never bypassed/,
   );
   passe(["git commit -F m -- src/user-notifications.ts", "git commit -F m -- apps/a-n.ts", "PUSH_DEMANDE=1 git push -u origin fix/x"]);
 });
@@ -382,15 +382,15 @@ test("un geste git qui jette du travail ou embarque en masse est refuse partout"
         "git clean -fd",
         "git rm --cached apps/api/src/a.ts",
       ],
-      /jette du travail/,
+      /discards uncommitted work/,
       options,
     );
   const hooks = fileURLToPath(new URL(".", import.meta.url));
-  assert.match(juge("git add hooks", { cwd: join(hooks, "..") }) ?? "", /jette du travail/);
+  assert.match(juge("git add hooks", { cwd: join(hooks, "..") }) ?? "", /discards uncommitted work/);
 });
 
 test("sur l'arbre partage, on commite par chemins et l'on supprime par rm", () => {
-  refuse(["git commit -m x", "git rm apps/api/src/a.ts"], /arbre partagé/, cpt);
+  refuse(["git commit -m x", "git rm apps/api/src/a.ts"], /shared tree/, cpt);
   passe(["git commit -m x -- a.ts", "git rm apps/api/src/a.ts"]);
 });
 
@@ -407,13 +407,13 @@ test("une commande qui commence par cd se juge dans le dossier du cd, pas dans c
 
 test("partout, un commit nomme ses chemins : l index entier embarque ce qu une voisine y a pose", () => {
   for (const options of [undefined, cpt, btq]) {
-    refuse(["git commit -m x", "git commit -F msg.txt", "git commit --amend --no-edit"], /-- <chemins>/, options);
+    refuse(["git commit -m x", "git commit -F msg.txt", "git commit --amend --no-edit"], /-- <paths>/, options);
     passe(["git commit -F msg.txt -- a.ts b.ts", "git commit -F msg.txt --pathspec-from-file=liste"], options);
   }
 });
 
 test("aucun worktree sans demande nommee de l'humain", () => {
-  for (const options of [undefined, cpt, btq]) refuse(["git worktree add ../compta-b feat/b"], /aucun worktree sans demande/, options);
+  for (const options of [undefined, cpt, btq]) refuse(["git worktree add ../compta-b feat/b"], /no worktree without a request/, options);
   passe(["WORKTREE_DEMANDE=1 git worktree add ../compta-b feat/b", "git worktree list"], cpt);
 });
 
@@ -431,47 +431,69 @@ test("un processus ne se tue que par son pid, jamais par un motif qui atteint d 
 });
 
 test("un merge ne part que sur demande explicite de l'humain, et jamais par --admin", () => {
-  refuse(["gh pr merge 17 --squash", "gh pr merge 17"], /demande explicite de Tim/);
+  refuse(["gh pr merge 17 --squash", "gh pr merge 17"], /explicit request from Tim/);
   refuse(["gh pr merge 17 --admin", "MERGE_DEMANDE=1 gh pr merge 17 --squash --admin"], /--admin/);
   passe(["MERGE_DEMANDE=1 gh pr merge 17 --squash", "gh pr view 17"]);
 });
 
 test("un push ou un merge prefixe ne passe que si le dernier message de l'humain le demande", () => {
-  refuse(["PUSH_DEMANDE=1 git push", "PUSH_DEMANDE=1 gh pr create --fill"], /ne le demande pas/, { demande: "continue le chantier" });
-  refuse(["PUSH_DEMANDE=1 git push"], /ne le demande pas/, { demande: "" });
+  refuse(["PUSH_DEMANDE=1 git push", "PUSH_DEMANDE=1 gh pr create --fill"], /does not ask for it/, { demande: "continue le chantier" });
+  refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "" });
   passe(["PUSH_DEMANDE=1 git push", "PUSH_DEMANDE=1 gh pr create --fill"], { demande: "ok tu peux pousser la branche" });
   passe(["PUSH_DEMANDE=1 git push -u origin x"], { demande: "go commit et push" });
   refuse(
     ["PUSH_DEMANDE=1 git push"],
-    /ne le demande pas/,
+    /does not ask for it/,
     { demande: "ne push pas le back, je m'en occuperais, tu ne fait que les commits" },
   );
-  refuse(["PUSH_DEMANDE=1 git push"], /ne le demande pas/, { demande: "commite sans pousser" });
-  refuse(["PUSH_DEMANDE=1 git push"], /ne le demande pas/, { demande: "pas de push aujourd'hui" });
-  refuse(["PUSH_DEMANDE=1 git push"], /ne le demande pas/, { demande: "pas besoin de pousser" });
-  refuse(["PUSH_DEMANDE=1 git push"], /ne le demande pas/, { demande: "inutile de pousser ce soir" });
+  refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "commite sans pousser" });
+  refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "pas de push aujourd'hui" });
+  refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "pas besoin de pousser" });
+  refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "inutile de pousser ce soir" });
   passe(["PUSH_DEMANDE=1 git push"], { demande: "pousse la branche stp, pas de souci" });
-  refuse(["MERGE_DEMANDE=1 gh pr merge 3"], /ne le demande pas/, { demande: "ne merge jamais sans moi" });
-  refuse(["MERGE_DEMANDE=1 gh pr merge 3 --squash"], /ne le demande pas/, { demande: "pousse la branche" });
+  refuse(["MERGE_DEMANDE=1 gh pr merge 3"], /does not ask for it/, { demande: "ne merge jamais sans moi" });
+  refuse(["MERGE_DEMANDE=1 gh pr merge 3 --squash"], /does not ask for it/, { demande: "pousse la branche" });
   passe(["MERGE_DEMANDE=1 gh pr merge 3 --squash"], { demande: "tu peux merger la PR 3" });
 });
 
+test("une demande en anglais se lit comme en francais, negation comprise", () => {
+  passe(["PUSH_DEMANDE=1 git push"], { demande: "ok, push the branch and open the PR" });
+  passe(["MERGE_DEMANDE=1 gh pr merge 3 --squash"], { demande: "you can merge PR 3" });
+  for (const demande of ["don't push yet", "do not push the back end", "commit without pushing", "no need to push", "never publish this"]) {
+    refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande });
+  }
+  for (const demande of ["don't merge it", "never merge without me"]) {
+    refuse(["MERGE_DEMANDE=1 gh pr merge 3"], /does not ask for it/, { demande });
+  }
+});
+
+test("une negation ne traverse pas la ponctuation, et une PR niee ne vaut pas demande", () => {
+  for (const demande of ["No worries, push it", "Don't wait, push now", "Never mind. Push it.", "Don't forget to push"]) {
+    passe(["PUSH_DEMANDE=1 git push"], { demande });
+  }
+  passe(["MERGE_DEMANDE=1 gh pr merge 3"], { demande: "no conflict, merge it" });
+  refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "please hold off on pushing" });
+  for (const demande of ["don't open a PR", "no PR", "n'ouvre pas de PR", "commite sans PR"]) {
+    refuse(["PUSH_DEMANDE=1 gh pr create --fill"], /does not ask for it/, { demande });
+  }
+});
+
 test("un push ou une PR ne part que sur demande explicite de l'humain", () => {
-  refuse(["git push", "git push origin feat/x", "git -C ../depot push -u origin x", "gh pr create --fill", "time -p git push", "/usr/bin/time git push", "/opt/homebrew/bin/gtimeout 60 git push"], /Tim pousse/);
+  refuse(["git push", "git push origin feat/x", "git -C ../depot push -u origin x", "gh pr create --fill", "time -p git push", "/usr/bin/time git push", "/opt/homebrew/bin/gtimeout 60 git push"], /Tim pushes/);
   passe(["PUSH_DEMANDE=1 git push", "PUSH_DEMANDE=1 gh pr create --fill", "git fetch", "git rev-parse HEAD @{u}"]);
 });
 
 test("les refus nomment celui que les reglages designent", () => {
-  assert.match(juge("git push", { humain: "Élodie" }) ?? "", /Élodie pousse ou valide/);
-  assert.match(juge("gh pr merge 3", { humain: "Élodie" }) ?? "", /demande explicite d'Élodie|demande explicite de Élodie/);
-  assert.match(juge("git worktree add ../b feat/b", { humain: "Élodie" }) ?? "", /Élodie le demande/);
+  assert.match(juge("git push", { humain: "Élodie" }) ?? "", /Élodie pushes or approves/);
+  assert.match(juge("gh pr merge 3", { humain: "Élodie" }) ?? "", /explicit request from Élodie/);
+  assert.match(juge("git worktree add ../b feat/b", { humain: "Élodie" }) ?? "", /If Élodie asks for it/);
 });
 
 test("publier ou rendre public vaut une demande de push, sauf nie", () => {
   passe(["PUSH_DEMANDE=1 git push -u origin main"], { demande: "ok go, peux tu finaliser tout et le rendre publique ?" });
   passe(["PUSH_DEMANDE=1 gh pr create --fill"], { demande: "publie la branche" });
-  refuse(["PUSH_DEMANDE=1 git push"], /ne le demande pas/, { demande: "ne publie pas encore" });
-  refuse(["PUSH_DEMANDE=1 git push"], /ne le demande pas/, { demande: "la route publique renvoie 500, corrige-la sans publier" });
+  refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "ne publie pas encore" });
+  refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "la route publique renvoie 500, corrige-la sans publier" });
 });
 
 test("la VM Docker partagee ne se purge jamais, et boutique ne touche que ses conteneurs", () => {
@@ -488,12 +510,12 @@ test("la VM Docker partagee ne se purge jamais, et boutique ne touche que ses co
         "docker compose --project-name boutique-dev -f docker-compose.dev.yml down -v",
         "docker compose down --volumes",
       ],
-      /VM Docker est partagée/,
+      /Docker VM is shared/,
       options,
     );
   refuse(
     ["docker stop compta-postgres", "docker rm -f $(docker ps -aq)", "docker container rm compta-api", "docker rmi postgres:17"],
-    /VM Docker est partagée/,
+    /Docker VM is shared/,
     btq,
   );
   refuse(
@@ -502,7 +524,7 @@ test("la VM Docker partagee ne se purge jamais, et boutique ne touche que ses co
       "docker run -d -p 5433:5432 --name boutique-pg postgres:17",
       "docker run --rm -i mcr.microsoft.com/playwright:v1.50.0-noble bash",
     ],
-    /compose du dépôt/,
+    /repository's compose/,
     btq,
   );
   passe(
@@ -527,7 +549,7 @@ test("l'image de la CI se lit dans ci.yml", () => {
   writeFileSync(join(depot, ".github/workflows/ci.yml"), `jobs:\n  visuels:\n    container: ${IMAGE_DE_LA_CI}\n`);
   const avecLaVraieCi = { racine: depot, cwd: depot, profil: BOUTIQUE, imagesDeLaCi: undefined };
   assert.equal(juge(`docker run --rm -i ${IMAGE_DE_LA_CI} node -v`, avecLaVraieCi), null);
-  assert.match(juge("docker run --rm -i node:24-bookworm node -v", avecLaVraieCi) ?? "", /compose du dépôt/);
+  assert.match(juge("docker run --rm -i node:24-bookworm node -v", avecLaVraieCi) ?? "", /repository's compose/);
 });
 
 test("un secret ne finit pas dans la sortie", () => {
@@ -562,10 +584,10 @@ test("un passage de tests ne se lance pas par-dessus un autre du depot, la ou le
       "pnpm e2e:stack",
       `pnpm test > ${SCRATCHPAD}/s.log 2>&1 && git commit -F ${SCRATCHPAD}/msg -- a.ts`,
     ],
-    /tourne déjà \(pid 4242\)/,
+    /is already running \(pid 4242\)/,
     enCours,
   );
-  refuse(["pnpm docker:tier"], /tourne déjà/, {
+  refuse(["pnpm docker:tier"], /is already running/, {
     profil: BOUTIQUE,
     processus: () => ["77 docker compose --project-name boutique-tier --profile tier run -T --rm --build schema-tier"],
   });
@@ -579,7 +601,7 @@ test("un passage de tests ne se lance pas par-dessus un autre du depot, la ou le
 
 test("le tier ne part pas avec une migration hors index", () => {
   const horsIndex = { profil: BOUTIQUE, nonSuivies: () => ["apps/api/src/migrations/1788000000037-x.ts"] };
-  refuse(["pnpm test:integration", "pnpm docker:tier"], /compte les migrations/, horsIndex);
+  refuse(["pnpm test:integration", "pnpm docker:tier"], /counts the migrations/, horsIndex);
   passe(["pnpm --dir apps/web exec vitest run src/a.spec.ts"], horsIndex);
 });
 
@@ -595,7 +617,7 @@ test("le hook lit le depot du dossier de travail et refuse par exit 2", () => {
   assert.equal(appel(depot, "git status --short").status, 0);
   const refus = appel(depot, "pnpm test");
   assert.equal(refus.status, 2);
-  assert.match(refus.stderr, /\[garde-du-shell\] refus : suite complète hors commit/);
+  assert.match(refus.stderr, /\[garde-du-shell\] refused: full suite outside a commit/);
   assert.equal(appel(depot, "git rm a.ts").status, 0);
   const reecrite = appel(depot, 'git grep -n -E "\\bx\\b" -- .');
   assert.equal(reecrite.status, 0);
@@ -626,7 +648,7 @@ test("le hook repasse au premier plan une commande courte lancee en fond et pose
     timeout: 600000,
     description: "test",
   });
-  assert.match(auPremierPlan.additionalContext, /premier plan/);
+  assert.match(auPremierPlan.additionalContext, /foreground/);
   const pipe = appel({ command: "node --test a.test.mjs | tail" });
   assert.equal(pipe.status, 0, pipe.stderr);
   const { updatedInput, additionalContext } = JSON.parse(pipe.stdout).hookSpecificOutput;

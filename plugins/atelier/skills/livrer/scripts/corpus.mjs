@@ -6,17 +6,32 @@ import { dirname, extname, join } from "node:path";
 export const HORS_PRODUCTION =
   /(?:^|\/)(?:tests?|testing|e2e|__tests__|__mocks__|fixtures?|migrations|node_modules|dist|build|vendor)\/|\.(?:spec|test|e2e-spec|mut|fakes?|fixtures?|support|corpus|stories|d)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.py$|Test\.php$|\.min\.js$/;
 
-const racineDeGitnexus = () => {
-  let dossier = dirname(realpathSync(execFileSync("sh", ["-c", "command -v gitnexus"], { encoding: "utf8" }).trim()));
-  while (!existsSync(join(dossier, "node_modules", "tree-sitter"))) {
-    if (dirname(dossier) === dossier) throw new Error("tree-sitter introuvable : npm install -g gitnexus");
-    dossier = dirname(dossier);
+const PARSEURS = "tree-sitter tree-sitter-typescript tree-sitter-javascript tree-sitter-python tree-sitter-php";
+
+export const racineDesParseurs = (candidats) => {
+  const racine = candidats.find((dossier) => existsSync(join(dossier, "node_modules", "tree-sitter")));
+  if (racine === undefined) throw new Error(`tree-sitter not found: npm install -g ${PARSEURS}`);
+  return racine;
+};
+
+const sortieDe = (commande) => {
+  try {
+    return execFileSync("sh", ["-c", commande], { encoding: "utf8" }).trim();
+  } catch {
+    return "";
   }
-  return dossier;
+};
+
+const ancetres = (dossier) => (dirname(dossier) === dossier ? [dossier] : [dossier, ...ancetres(dirname(dossier))]);
+
+const candidatsDesParseurs = () => {
+  const npmGlobal = sortieDe("npm root -g");
+  const gitnexus = sortieDe("command -v gitnexus");
+  return [...(npmGlobal ? [dirname(npmGlobal)] : []), ...(gitnexus ? ancetres(dirname(realpathSync(gitnexus))) : [])];
 };
 
 export const langues = () => {
-  const exiger = createRequire(join(racineDeGitnexus(), "package.json"));
+  const exiger = createRequire(join(racineDesParseurs(candidatsDesParseurs()), "package.json"));
   const { typescript, tsx } = exiger("tree-sitter-typescript");
   const javascript = exiger("tree-sitter-javascript");
   return {

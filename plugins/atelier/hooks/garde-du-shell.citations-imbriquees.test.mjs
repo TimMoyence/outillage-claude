@@ -5,8 +5,8 @@ import { depotGit, jugeDepuis, reecritureDuShell } from "./essais-de-la-garde.mj
 import { dossierDeLaCommande, masquer } from "./garde-du-shell.mjs";
 
 const APOSTROPHE =
-  "une apostrophe dans `\"${…}\"` se lit autrement sous bash, qui y protège `}` et `\"`, que sous zsh, qui la laisse littérale : la garde ne sait plus où ferme la valeur. Sors la valeur des guillemets (`${v:-'a}b'}`), ou échappe le caractère (`\"${v:-a\\}b}\"`).";
-const GRAVE = "un accent grave échappé dans un accent grave ouvre une substitution imbriquée que la garde ne lit pas : écris `$( … )`.";
+  "an apostrophe inside `\"${…}\"` reads differently under bash, which protects `}` and `\"` in it, than under zsh, which keeps it literal: the guard no longer knows where the value closes. Take the value out of the quotes (`${v:-'a}b'}`), or escape the character (`\"${v:-a\\}b}\"`).";
+const GRAVE = "an escaped backtick inside a backtick opens a nested substitution the guard does not read: write `$( … )`.";
 
 test("LEC-4.7 · les citations imbriquées se ferment comme sous bash et zsh, et chaque substitution se juge", () => {
   const partage = depotGit({ "a.md": "a\n" });
@@ -48,7 +48,7 @@ test("LEC-4.7 · les citations imbriquées se ferment comme sous bash et zsh, et
   ])
     assert.equal(depuis(cwd, commande), null, `${commande} a ete refusee a tort`);
   for (const commande of ["echo `echo a > b.txt`", `echo "$(echo a > b.txt)"`])
-    assert.match(depuis(seul, commande) ?? "", /^redirection vers `b\.txt`/, `${commande} a franchi le garde`);
+    assert.match(depuis(seul, commande) ?? "", /^redirection to `b\.txt`/, `${commande} a franchi le garde`);
   assert.equal(dossierDeLaCommande(`x=\`cd ${partage}\`; git status`, seul), seul);
   assert.equal(reecritureDuShell('echo "$(git grep -E "\\bx" -- a)"'), 'echo "$(git grep -P "\\bx" -- a)"');
   for (const commande of ["echo a\\", 'echo "$(a \\'])

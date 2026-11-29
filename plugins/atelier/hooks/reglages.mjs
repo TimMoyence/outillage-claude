@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const HUMAIN_PAR_DEFAUT = "l'humain";
+export const HUMAIN_PAR_DEFAUT = "the human";
 
 const FICHIER = "atelier.json";
 
@@ -26,6 +26,7 @@ export const reglagesDe = (dossier = process.env.CLAUDE_PLUGIN_DATA, nomGit = no
   return {
     humain: typeof fichier.humain === "string" && fichier.humain.trim() ? fichier.humain : nomDepuisGit(nomGit),
     profils: fichier.profils && typeof fichier.profils === "object" ? fichier.profils : {},
+    reglesDesactivees: Array.isArray(fichier.reglesDesactivees) ? fichier.reglesDesactivees.filter(Number.isInteger) : [],
   };
 };
 

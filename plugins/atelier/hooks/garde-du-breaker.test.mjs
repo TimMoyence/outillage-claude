@@ -28,9 +28,9 @@ test("le breaker lit et joue un test cible par Bash", () => {
 
 test("le breaker n'ecrit rien, ni par un outil d'edition ni par le shell", () => {
   for (const outil of ["Edit", "Write", "MultiEdit", "NotebookEdit"])
-    assert.match(refusDuBreaker(BREAKER, outil, { file_path: "apps/web/test/ecran.test.tsx" }) ?? "", /n'écrit rien/, `${outil} a franchi le garde`);
+    assert.match(refusDuBreaker(BREAKER, outil, { file_path: "apps/web/test/ecran.test.tsx" }) ?? "", /breaker writes nothing/, `${outil} a franchi le garde`);
   for (const command of [`echo x > ${PRODUCTION}`, "git commit -F m -- a.ts", "git stash", "rm a.ts", "sed -i '' 's/a/b/' a.ts", "pnpm exec eslint --fix a.ts"])
-    assert.match(refusDuBreaker("breaker", "Bash", { command }) ?? "", /lecture seule/, `${command} a franchi le garde`);
+    assert.match(refusDuBreaker("breaker", "Bash", { command }) ?? "", /breaker is read-only/, `${command} a franchi le garde`);
 });
 
 test("le hook refuse par exit 2, et seulement dans le breaker", () => {

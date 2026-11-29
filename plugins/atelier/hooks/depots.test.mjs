@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -40,6 +40,20 @@ test("le depot se lit depuis le dossier de travail, un worktree prenant le nom d
   assert.equal(stryker.racine, join(parent, "boutique-stryker"));
   assert.equal(stryker.profil.strykerEnPause, true);
   assert.equal(depotDe(depotVide(join(parent, "portfolio", "portfolio-back")), PROFILS).nom, "portfolio-back");
+});
+
+test("le profil versionne dans .claude/atelier.json du depot prime sur celui de la machine, et un fichier illisible ne compte pas", () => {
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), "depots-profil-")));
+  const boutique = depotVide(join(parent, "boutique"));
+  mkdirSync(join(boutique, ".claude"));
+  writeFileSync(join(boutique, ".claude", "atelier.json"), JSON.stringify({ profil: { typecheck: "`pnpm typecheck`", arrierePlanBorne: true } }));
+  const { profil } = depotDe(boutique, PROFILS);
+  assert.equal(profil.typecheck, "`pnpm typecheck`");
+  assert.equal(profil.arrierePlanBorne, true);
+  assert.equal(profil.strykerEnPause, true);
+  assert.equal(profil.cible, PROFIL_GENERIQUE.cible);
+  writeFileSync(join(boutique, ".claude", "atelier.json"), "{ pas du json");
+  assert.equal(depotDe(boutique, PROFILS).profil.typecheck, PROFILS.boutique.typecheck);
 });
 
 test("hors de tout depot, le profil generique s'applique a la racine du dossier", () => {

@@ -30,8 +30,8 @@ const tasklist = (parent, slug, lot) => writeFileSync(join(parent, `compta-${slu
 
 test("sans task list du depot, seule la personne qui decide est nommee", () => {
   const { racine } = depot();
-  assert.equal(contexteDeReprise(racine, "compta", "Tim"), "Tim est l'humain qui décide du produit et valide push, PR et merge.");
-  assert.equal(contexteDeReprise(racine, null, "Tim"), "Tim est l'humain qui décide du produit et valide push, PR et merge.");
+  assert.equal(contexteDeReprise(racine, "compta", "Tim"), "Tim is the human who decides the product and approves push, PR and merge.");
+  assert.equal(contexteDeReprise(racine, null, "Tim"), "Tim is the human who decides the product and approves push, PR and merge.");
 });
 
 test("chaque task list du depot se reinjecte avec sa phase et sa prochaine step", () => {
@@ -50,11 +50,11 @@ test("chaque task list du depot se reinjecte avec sa phase et sa prochaine step"
   tasklist(parent, "panne", { lot: "panne", mode: "bug", contrat: { valide: "Tim : « ok »" }, steps: [{ id: "S1", etat: "todo" }] });
   writeFileSync(join(parent, "autre-depot-x.tasklist.json"), JSON.stringify({ lot: "x", steps: [] }));
   const contexte = contexteDeReprise(racine, "compta");
-  assert.match(contexte, /compta-pause\.tasklist\.json · lot pause \(bug\) · boucle · prochaine step S2 rouge : un refus nomme sa cause/);
-  assert.match(contexte, /compta-export\.tasklist\.json · lot export \(feature\) · cadrage : contrat à valider puis à critiquer/);
-  assert.match(contexte, /compta-panne\.tasklist\.json · lot panne \(bug\) · cadrage : contrat à valider puis à critiquer/);
-  assert.match(contexte, /compta-fini\.tasklist\.json · lot fini \(refactor\) · passe finale/);
-  assert.match(contexte, /une réponse sur l'une d'elles la nomme par son chemin/);
+  assert.match(contexte, /compta-pause\.tasklist\.json · lot pause \(bug\) · loop · next step S2 rouge: un refus nomme sa cause/);
+  assert.match(contexte, /compta-export\.tasklist\.json · lot export \(feature\) · scoping: contract to validate then to criticise/);
+  assert.match(contexte, /compta-panne\.tasklist\.json · lot panne \(bug\) · scoping: contract to validate then to criticise/);
+  assert.match(contexte, /compta-fini\.tasklist\.json · lot fini \(refactor\) · final pass/);
+  assert.match(contexte, /an answer about one of them names it by its path/);
   assert.doesNotMatch(contexte, /autre-depot/);
 });
 
@@ -84,7 +84,7 @@ test("le dossier de task lists que nomme .claude/livrer.md se lit aussi", () => 
   mkdirSync(join(racine, ".lots"));
   writeFileSync(join(racine, ".claude", "livrer.md"), "# livrer\n\n- Task list : dans `./.lots/` à la racine du dépôt.\n- Commande ciblée : `node --test <fichier>`.\n");
   writeFileSync(join(racine, ".lots", "pause.tasklist.json"), JSON.stringify({ lot: "pause", mode: "refactor", steps: [{ id: "S1", must: "m", etat: "todo" }] }));
-  assert.match(contexteDeReprise(racine, "compta", "Tim"), /\.lots\/pause\.tasklist\.json · lot pause \(refactor\) · boucle · prochaine step S1 todo : m/);
+  assert.match(contexteDeReprise(racine, "compta", "Tim"), /\.lots\/pause\.tasklist\.json · lot pause \(refactor\) · loop · next step S1 todo: m/);
 });
 
 test("le hook cree les reglages a la premiere conversation et reinjecte par additionalContext", () => {
@@ -100,7 +100,33 @@ test("le hook cree les reglages a la premiere conversation et reinjecte par addi
   assert.equal(existsSync(join(donnees, "atelier.json")), true);
   const { hookSpecificOutput } = JSON.parse(sortie.stdout);
   assert.equal(hookSpecificOutput.hookEventName, "SessionStart");
-  assert.match(hookSpecificOutput.additionalContext, /prochaine step S1 todo : m/);
+  assert.match(hookSpecificOutput.additionalContext, /next step S1 todo: m/);
+});
+
+test("chaque session recoit les regles du plugin au nom de l'humain des reglages, sans celles qu'il desactive", () => {
+  const { parent, racine } = depot();
+  const donnees = join(parent, "donnees");
+  mkdirSync(donnees);
+  writeFileSync(join(donnees, "atelier.json"), JSON.stringify({ humain: "Élodie", profils: {}, reglesDesactivees: [5] }));
+  const sortie = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ source: "startup", cwd: racine }), encoding: "utf8", env: { ...process.env, CLAUDE_PLUGIN_DATA: donnees } });
+  const contexte = JSON.parse(sortie.stdout).hookSpecificOutput.additionalContext;
+  assert.match(contexte, /^1\. \*\*The code is the evidence\.\*\*/m);
+  assert.match(contexte, /the push waits for Élodie/);
+  assert.match(contexte, /^10\. \*\*A hook refusal names the form that passes\.\*\*/m);
+  assert.doesNotMatch(contexte, /The best commit deletes|\{human\}/);
+});
+
+test("un depot sans profil versionne se voit proposer /atelier:init, un depot qui en a un non", () => {
+  const { parent, racine } = depot();
+  const donnees = join(parent, "donnees");
+  mkdirSync(donnees);
+  const contexte = () =>
+    JSON.parse(spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ source: "startup", cwd: racine }), encoding: "utf8", env: { ...process.env, CLAUDE_PLUGIN_DATA: donnees } }).stdout)
+      .hookSpecificOutput.additionalContext;
+  assert.match(contexte(), /\nThis repository has no atelier profile yet \(`\.claude\/atelier\.json`\): `\/atelier:init` detects its commands and writes it\.$/);
+  mkdirSync(join(racine, ".claude"));
+  writeFileSync(join(racine, ".claude", "atelier.json"), JSON.stringify({ profil: {} }));
+  assert.doesNotMatch(contexte(), /atelier:init/);
 });
 
 test("apres une compaction, la step en cours des task lists tenues dans la session revient en entier, sans son etat d'avant", () => {
@@ -139,8 +165,8 @@ test("un depot indexe a jour fait passer toute recherche de code par le graphe, 
   const { racine } = depot();
   statut({ status: "up-to-date", index: { commit: HEAD }, current: { commit: HEAD } });
   const contexte = contexteDeReprise(racine, "compta", "Tim");
-  assert.match(contexte, /^Tim est l'humain qui décide/);
-  assert.match(contexte, /Graphe GitNexus du dépôt à jour\./);
+  assert.match(contexte, /^Tim is the human who decides/);
+  assert.match(contexte, /GitNexus graph of the repository up to date\./);
   assert.ok(contexte.includes(`repo="${racine}"`), contexte);
   assert.match(contexte, /query .* context .* impact .* detect_changes/);
   assert.doesNotMatch(contexte, /analyze/);
@@ -150,31 +176,31 @@ test("un index au commit de HEAD dont l'arbre de travail a derive est en retard"
   const { racine } = depot();
   statut({ status: "stale", index: { commit: HEAD }, current: { commit: HEAD }, contentDrift: { status: "drifted", counts: { changed: 3, added: 1, deleted: 0 } } });
   const contexte = contexteDeReprise(racine, "compta", "Tim");
-  assert.match(contexte, /en retard \(indexé à 2222222, HEAD 2222222, 4 fichiers modifiés depuis l'index\)/);
-  assert.match(contexte, /`gitnexus analyze --index-only --embeddings 0` part en arrière-plan avant la première recherche/);
+  assert.match(contexte, /behind \(indexed at 2222222, HEAD 2222222, 4 files modified since the index\)/);
+  assert.match(contexte, /`gitnexus analyze --index-only --embeddings 0` runs in the background before the first search/);
 });
 
 test("un index en retard sur HEAD se rafraichit en arriere-plan avant la premiere recherche", () => {
   const { racine } = depot();
   statut({ status: "stale", index: { commit: INDEXE }, current: { commit: HEAD }, contentDrift: { status: "not-checked" } });
   const contexte = contexteDeReprise(racine, "compta", "Tim");
-  assert.match(contexte, /en retard \(indexé à 1111111, HEAD 2222222\) : `gitnexus analyze --index-only --embeddings 0` part en arrière-plan avant la première recherche/);
-  assert.doesNotMatch(contexte, /fichiers modifiés/);
+  assert.match(contexte, /behind \(indexed at 1111111, HEAD 2222222\): `gitnexus analyze --index-only --embeddings 0` runs in the background before the first search/);
+  assert.doesNotMatch(contexte, /files modified/);
 });
 
 test("une derive que GitNexus n'a pas comptee ne s'affiche pas comme un compte", () => {
   const { racine } = depot();
   statut({ status: "stale", index: { commit: HEAD }, current: { commit: HEAD }, contentDrift: { status: "current" } });
   const contexte = contexteDeReprise(racine, "compta", "Tim");
-  assert.match(contexte, /en retard \(indexé à 2222222, HEAD 2222222\) : /);
-  assert.doesNotMatch(contexte, /fichiers modifiés/);
+  assert.match(contexte, /behind \(indexed at 2222222, HEAD 2222222\): /);
+  assert.doesNotMatch(contexte, /files modified/);
 });
 
 test("sans index, ou sans statut lisible, aucune ligne de graphe n'est affirmee", () => {
   const { racine } = depot();
   for (const contenu of [{ error: "not-indexed" }, "pas du json", ""]) {
     statut(contenu);
-    assert.equal(contexteDeReprise(racine, "compta", "Tim"), "Tim est l'humain qui décide du produit et valide push, PR et merge.");
+    assert.equal(contexteDeReprise(racine, "compta", "Tim"), "Tim is the human who decides the product and approves push, PR and merge.");
   }
   statut({ error: "not-indexed" });
 });
@@ -190,5 +216,7 @@ test("hors de tout depot, le hook nomme seulement la personne des reglages", () 
     env: { ...process.env, CLAUDE_PLUGIN_DATA: donnees },
   });
   assert.equal(sortie.status, 0);
-  assert.equal(JSON.parse(sortie.stdout).hookSpecificOutput.additionalContext, "Élodie est l'humain qui décide du produit et valide push, PR et merge.");
+  const contexte = JSON.parse(sortie.stdout).hookSpecificOutput.additionalContext;
+  assert.match(contexte, /\nÉlodie is the human who decides the product and approves push, PR and merge\.$/);
+  assert.doesNotMatch(contexte, /GitNexus graph|Open livrer task lists/);
 });

@@ -10,8 +10,6 @@ import { derniereDemande, transcriptionDe } from "./fichiers-du-tour.mjs";
 import { lanceDirectement } from "./lancement.mjs";
 import { HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
 
-const de = (humain) => (/^[aeiouyàâäéèêëîïôöùûü]/iu.test(humain) ? `d'${humain}` : `de ${humain}`);
-
 const APRES_UN_DOLLAR = /(?:^|[^$])(?:\$\$)*\$$/;
 const LITTERALES = new Set(["'", "$'"]);
 const CITEES = new Set(["'", "$'", '"', "'?"]);
@@ -20,12 +18,12 @@ const COMMENTABLES = new Set([undefined, "$(", "("]);
 const PARENTHESES = new Set(["$(", "("]);
 const AMBIGUITES = {
   accolade:
-    "une accolade `{` dans `${…}` se lit autrement sous bash, qui ferme au premier `}`, que sous zsh, qui l'imbrique : la garde ne sait plus où ferment les groupes. Cite la valeur (`\"${v:-{}\"`).",
+    "a brace `{` inside `${…}` reads differently under bash, which closes at the first `}`, than under zsh, which nests it: the guard no longer knows where the groups close. Quote the value (`\"${v:-{}\"`).",
   apostrophe:
-    "une apostrophe dans `\"${…}\"` se lit autrement sous bash, qui y protège `}` et `\"`, que sous zsh, qui la laisse littérale : la garde ne sait plus où ferme la valeur. Sors la valeur des guillemets (`${v:-'a}b'}`), ou échappe le caractère (`\"${v:-a\\}b}\"`).",
-  grave: "un accent grave échappé dans un accent grave ouvre une substitution imbriquée que la garde ne lit pas : écris `$( … )`.",
+    "an apostrophe inside `\"${…}\"` reads differently under bash, which protects `}` and `\"` in it, than under zsh, which keeps it literal: the guard no longer knows where the value closes. Take the value out of the quotes (`${v:-'a}b'}`), or escape the character (`\"${v:-a\\}b}\"`).",
+  grave: "an escaped backtick inside a backtick opens a nested substitution the guard does not read: write `$( … )`.",
   barre:
-    "une barre oblique inverse devant `\\` ou `$` dans un accent grave s'y retire avant que le corps se lise, ce que la garde ne suit pas : écris `$( … )`.",
+    "a backslash before `\\` or `$` inside a backtick is removed before the body is read, which the guard does not follow: write `$( … )`.",
 };
 
 const lireLaCommande = (commande) => {
@@ -398,15 +396,15 @@ const segmentsAvantUnCommit = (segments) => {
 
 const suiteEntiere = (segment, commande, { profil, avantUnCommit }) =>
   estUneSuite(commande, profil.scriptsCibles) && !avantUnCommit.has(segment)
-    ? `suite complète hors commit : pendant le travail, on ne joue que ce qu'on a touché — ${profil.cible}. ` +
-      "Avant chaque commit, la suite complète se joue enchaînée à lui, qui ne part que si elle est verte : " +
-      '`LOG=<scratchpad>/suite.log; <suite> > "$LOG" 2>&1 && git commit -F <msg> -- <chemins>; echo "EXIT=$?"`.'
+    ? `full suite outside a commit: while working, run only what you touched — ${profil.cible}. ` +
+      "Before each commit, the full suite runs chained to it, and the commit only goes out if it is green: " +
+      '`LOG=<scratchpad>/suite.log; <suite> > "$LOG" 2>&1 && git commit -F <msg> -- <paths>; echo "EXIT=$?"`.'
     : null;
 
 const binaireEtranger = (_segment, commande, { profil }) => {
   const refus =
-    `le typecheck passe par les scripts du dépôt, avec le tsc et le tsconfig du paquet : ${profil.typecheck}. ` +
-    "Un `npx` peut télécharger un autre binaire que celui du dépôt ; un outil du dépôt se lance par `pnpm exec <outil>`.";
+    `the typecheck goes through the repository's scripts, with the package's tsc and tsconfig: ${profil.typecheck}. ` +
+    "An `npx` may download another binary than the repository's; a repository tool runs with `pnpm exec <tool>`.";
   if (["npx", "pnpx"].includes(commande.nom)) return refus;
   const { outil, args } = outilEffectif(commande);
   return outil === "tsc" && !args.some((arg) => ["-p", "--project", "-b", "--build"].includes(arg) || arg.startsWith("--project=")) ? refus : null;
@@ -419,7 +417,7 @@ const mutation = (_segment, commande, { profil, humain }) => {
     outilEffectif(commande).outil === "stryker" ||
     (commande.nom === "node" && commande.valeurs.some((valeur) => valeur.endsWith("stryker-serial.mjs")));
   return lance
-    ? `Stryker est en pause dans ce dépôt, et « fais tout » ne le couvre pas. Il ne part que si ${humain} le demande nommément dans ce tour : alors préfixe \`STRYKER_DEMANDE=1\`.`
+    ? `Stryker is paused in this repository, and "do everything" does not cover it. It only runs if ${humain} asks for it by name in this turn: then prefix \`STRYKER_DEMANDE=1\`.`
     : null;
 };
 
@@ -431,7 +429,7 @@ const EN_PERL = (masque) => {
 const grepGitEtendu = (segment, commande) => {
   const git = lireGit(commande);
   return git?.verbe === "grep" && git.args.some((arg) => EN_PERL(arg) !== null) && /\\[<>]/.test(segment.texte)
-    ? "`git grep -E` ignore `\\<` et `\\>` et rend zéro ligne en silence : `git grep -w <mot>`, ou `-P` avec `\\b`."
+    ? "`git grep -E` ignores `\\<` and `\\>` and silently returns zero lines: `git grep -w <word>`, or `-P` with `\\b`."
     : null;
 };
 
@@ -444,12 +442,12 @@ const segmentsAuCodeGarde = (segments) => new Set(segments.filter((_segment, ran
 
 const verdictDerriereUnPipe = (segment, commande, { codeGarde }) =>
   segment.lien === "|" && !codeGarde.has(segment) && estUnVerdict(commande)
-    ? 'un verdict ne se lit jamais derrière un pipe, le `$?` serait celui du dernier maillon (un push lu « 0 » sur un échec) : `<commande> > "$LOG" 2>&1; echo "EXIT=$?"`, puis `grep` sur le journal, ou `set -o pipefail; <commande> | tail; echo "EXIT=$?"`.'
+    ? 'a verdict is never read behind a pipe, the `$?` would be the last link\'s (a push read as "0" on a failure): `<command> > "$LOG" 2>&1; echo "EXIT=$?"`, then `grep` on the log, or `set -o pipefail; <command> | tail; echo "EXIT=$?"`.'
     : null;
 
 const verdictParXargs = (_segment, commande) =>
   commande.nom === "xargs" && commande.valeurs.some((valeur) => OUTILS_A_VERDICT.has(valeur.split("/").pop()) || valeur === "pnpm")
-    ? 'xargs joue l\'outil sans fichier sur une entrée vide, donc tout le paquet, et écrase son code : passe la liste en arguments, `$F` ou un tableau `"${F[@]}"`.'
+    ? 'xargs runs the tool without a file on an empty input, so the whole package, and crushes its exit code: pass the list as arguments, `$F` or an array `"${F[@]}"`.'
     : null;
 
 const VARIABLES_DE_SAUT = /^(HUSKY|LEFTHOOK|LEFTHOOK_SKIP|LEFTHOOK_EXCLUDE|SKIP_PRE\w*|GIT_CONFIG\w*)$/;
@@ -572,8 +570,8 @@ const VERBES_DU_DEPOT = new Set(["add", "rm", "mv", "restore", "commit"]);
 
 const depotIllisible = (_segment, commande, { illisible }) =>
   illisible && VERBES_DU_DEPOT.has(lireGit(commande)?.verbe)
-    ? "le dossier où ce git s'exécute ne se lit pas avant exécution (`cd` vers une cible absente, à variable, à option ou sans argument, `-C` à variable, `--git-dir`, `--work-tree`, `GIT_DIR`, `GIT_WORK_TREE`) : " +
-      "la garde ne sait pas quel dépôt il touche. `cd <dossier existant> && git …` ou `git -C <dossier littéral> …`."
+    ? "the folder this git runs in cannot be read before execution (`cd` to a missing target, a variable, an option or no argument, `-C` with a variable, `--git-dir`, `--work-tree`, `GIT_DIR`, `GIT_WORK_TREE`): " +
+      "the guard does not know which repository it touches. `cd <existing folder> && git …` or `git -C <literal folder> …`."
     : null;
 
 const contexteDuSegment = (lue, etat, contexte, depotDuDossier) => {
@@ -612,8 +610,8 @@ const contournementDesHooks = (_segment, commande, { segments }) => {
     (git !== null && !GIT_EN_LECTURE.has(git.verbe) && git.args.includes("--no-verify")) ||
     (git?.verbe === "commit" && git.args.some((arg) => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(arg)));
   return sautDeHook
-    ? "les hooks du dépôt ne se contournent jamais (`--no-verify`, `-n`, `HUSKY`, `LEFTHOOK*`, `SKIP_PRE_*`, `SKIP`, `GIT_CONFIG_*`, l'écriture de `core.hooksPath`, la section `core` retirée ou renommée) : " +
-        "un rouge du pre-commit ou du pre-push se corrige. La lecture passe : `git config --get core.hooksPath`."
+    ? "the repository's hooks are never bypassed (`--no-verify`, `-n`, `HUSKY`, `LEFTHOOK*`, `SKIP_PRE_*`, `SKIP`, `GIT_CONFIG_*`, writing `core.hooksPath`, the `core` section removed or renamed): " +
+        "a pre-commit or pre-push red gets fixed. Reading passes: `git config --get core.hooksPath`."
     : null;
 };
 
@@ -622,12 +620,12 @@ const ERREUR_JETEE = [/(^|\s)(2|&)>\s*\/dev\/null/, /(^|\s)>\s*\/dev\/null.*\s2>
 
 const ecritureGitMuette = (segment, commande) =>
   VERBES_GIT_QUI_ECRIVENT.has(lireGit(commande)?.verbe) && ERREUR_JETEE.some((motif) => motif.test(segment.texte))
-    ? "l'erreur d'une écriture git ne part jamais dans /dev/null : un `git add` muet sur un chemin déjà renommé a laissé partir un commit sans ses fichiers. La sortie va au journal, `> \"$LOG\" 2>&1; echo \"EXIT=$?\"`."
+    ? "the error of a git write never goes to /dev/null: a silent `git add` on an already renamed path once let a commit leave without its files. The output goes to the log, `> \"$LOG\" 2>&1; echo \"EXIT=$?\"`."
     : null;
 
 const tuerieParMotif = (_segment, commande) =>
   ["pkill", "killall"].includes(commande.nom) || (commande.nom === "xargs" && commande.valeurs[0] === "kill")
-    ? "un processus ne se tue que par son pid, relevé dans le dépôt (`pgrep -fl`, puis `kill <pid>`) : un `pkill -f \"git push\"` a tué la poussée d'un autre projet de la machine."
+    ? "a process is killed only by its pid, read in the repository (`pgrep -fl`, then `kill <pid>`): a `pkill -f \"git push\"` once killed another project's push on the machine."
     : null;
 
 const AJOUTS_EN_MASSE = new Set(["-A", "--all", ".", "-u", "--update", "-N", "--intent-to-add", "-p", "--patch", "-i", "--interactive", ":/", "--no-ignore-removal"]);
@@ -718,12 +716,12 @@ const gesteGit = (_segment, commande, { cwd, profil }) => {
   const refuse = git && Object.hasOwn(GESTES_GIT_REFUSES, git.verbe) ? GESTES_GIT_REFUSES[git.verbe] : null;
   if (!refuse?.(git.args, cwd, partage)) return null;
   return (
-    `\`git ${git.verbe}\` sous cette forme jette du travail non commité ou embarque des fichiers non relus` +
-    (partage ? ", ceux des sessions voisines compris (arbre partagé). " : ". ") +
-    "On nomme les fichiers : `git add <fichiers neufs>`, puis `git commit -F <msg> -- <chemins>` ; " +
-    (partage ? "un fichier se supprime par `rm`, puis entre au commit par son chemin" : "un fichier suivi se supprime par `git rm <fichier>`") +
-    " ; `git restore --staged <f>` seul retire de l'index" +
-    (partage ? "." : " ; un fichier suivi absent de l'arbre se rend, fichier par fichier, par `git restore --source=HEAD --staged --worktree -- <f>`.")
+    `\`git ${git.verbe}\` in this form discards uncommitted work or carries files nobody re-read` +
+    (partage ? ", the neighbouring sessions' included (shared tree). " : ". ") +
+    "Name the files: `git add <new files>`, then `git commit -F <msg> -- <paths>`; " +
+    (partage ? "a file is deleted by `rm`, then enters the commit by its path" : "a tracked file is deleted by `git rm <file>`") +
+    "; `git restore --staged <f>` alone removes from the index" +
+    (partage ? "." : "; a tracked file missing from the tree is restored, file by file, with `git restore --source=HEAD --staged --worktree -- <f>`.")
   );
 };
 
@@ -808,7 +806,7 @@ const citationsDuRetrait = (segment, commande, { cwd, profil, segments, dossiers
   const rang = segments.indexOf(segment);
   const fichier = fichierDePathspecs(git.args);
   if (fichier !== undefined && (/[$`]/.test(fichier) || ecritAvant(segments, dossiers, rang, deplacer(cwd, fichier))))
-    return `ce commit lit ses chemins dans \`${fichier}\`, qu'un geste de la même commande écrit ou dont le nom ne se lit pas avant exécution : écris la liste seule, puis le commit.`;
+    return `this commit reads its paths from \`${fichier}\`, which a step of the same command writes or whose name cannot be read before execution: write the list alone, then the commit.`;
   const borne = git.args.indexOf("--");
   const chemins = fichier !== undefined ? (listeDe(cwd, fichier, git.args.includes("--pathspec-file-nul")) ?? []) : borne === -1 ? [] : git.args.slice(borne + 1);
   const fusion = chemins.length === 0 && fusionEnCours(cwd);
@@ -819,12 +817,12 @@ const citationsDuRetrait = (segment, commande, { cwd, profil, segments, dossiers
   if (illisible !== undefined)
     return supprimes("HEAD").stdout === ""
       ? null
-      : `un chemin de ce commit ne se lit pas avant exécution (\`${illisible}\`) et l'arbre porte une suppression face à HEAD : nomme les chemins en littéral, ou passe-les par \`--pathspec-from-file=<fichier>\`.`;
+      : `a path of this commit cannot be read before execution (\`${illisible}\`) and the tree carries a deletion against HEAD: name the paths literally, or pass them through \`--pathspec-from-file=<file>\`.`;
   const duTravail = fusion ? supprimes("--cached", "HEAD") : supprimes("HEAD", "--", ...chemins);
   if (duTravail.status !== 0) return null;
   const enchaines = retraitsEnchaines(segments, dossiers, rang, cwd, inclut);
   if (enchaines.illisible !== undefined)
-    return `ce commit suit un geste qui retire ou déplace des chemins que la garde ne lit pas avant exécution (\`${enchaines.illisible}\`) : lance ce geste seul, puis le commit.`;
+    return `this commit follows a step that removes or moves paths the guard cannot read before execution (\`${enchaines.illisible}\`): run that step alone, then the commit.`;
   const suivis = (liste, ...options) => liste.flatMap((chemin) => cheminsDe(sortieDeGit(cwd, ["ls-files", "-z", "--full-name", ...options, "--", chemin]).stdout));
   const duCommit = new Set(suivis(chemins));
   const arbre = suivis(enchaines.arbre);
@@ -849,37 +847,40 @@ const citationsDuRetrait = (segment, commande, { cwd, profil, segments, dossiers
   const n = citations.length;
   if (n === 0 || citantsLus(segment, commande) === String(n)) return null;
   return (
-    `ce commit retire des chemins que des fichiers suivis citent encore (${n} citation${n > 1 ? "s" : ""}) :\n` +
+    `this commit removes paths that tracked files still cite (${n} citation${n > 1 ? "s" : ""}):\n` +
     citations
       .slice(0, CITATIONS_MONTREES)
       .map(({ citant, ligne, retire }) => `${citant}:${ligne} → ${retire}\n`)
       .join("") +
-    (n > CITATIONS_MONTREES ? `… et ${n - CITATIONS_MONTREES} autres\n` : "") +
-    `réécris ou retire ces citations, ou relance avec \`CITANTS_LUS=${n}\` en préfixe du commit` +
-    (profil.arbrePartage === true ? "." : " ; ou rends le fichier par `git restore --source=HEAD --staged --worktree -- <f>`.")
+    (n > CITATIONS_MONTREES ? `… and ${n - CITATIONS_MONTREES} more\n` : "") +
+    `rewrite or remove these citations, or rerun with \`CITANTS_LUS=${n}\` as a prefix of the commit` +
+    (profil.arbrePartage === true ? "." : "; or restore the file with `git restore --source=HEAD --staged --worktree -- <f>`.")
   );
 };
 
 const worktreeSansDemande = (_segment, commande, { humain }) => {
   const git = lireGit(commande);
   return git?.verbe === "worktree" && git.args[0] === "add" && !commande.affectations.includes("WORKTREE_DEMANDE")
-    ? `aucun worktree sans demande : on travaille dans cet arbre, et un commit y nomme ses chemins. Si ${humain} le demande nommément dans ce tour, préfixe \`WORKTREE_DEMANDE=1\`.`
+    ? `no worktree without a request: work in this tree, where a commit names its paths. If ${humain} asks for it by name in this turn, prefix \`WORKTREE_DEMANDE=1\`.`
     : null;
 };
 
-const DEMANDE_DE_MERGE = /(?<![\p{L}])(?:merg|fusionn)/iu;
-const DEMANDE_DE_PUSH = /(?<![\p{L}])(?:push|pouss|publi|PR(?![\p{L}]))/iu;
+const RACINES_DE_MERGE = "merg|fusionn";
+const RACINES_DE_PUSH = "push|pouss|publi|PR(?![\\p{L}])";
+const demandeDe = (racines) => new RegExp(`(?<![\\p{L}])(?:${racines})`, "iu");
+const DEMANDE_DE_MERGE = demandeDe(RACINES_DE_MERGE);
+const DEMANDE_DE_PUSH = demandeDe(RACINES_DE_PUSH);
 const rapportSansPush = (humain) =>
-  `le rapport donne l'état local (SHA et avance sur l'amont \`git rev-list --count @{u}..HEAD\` s'il y a eu commit), et ${humain} valide`;
-const sansSaDemande = (humain) => `le dernier message ${de(humain)} ne le demande pas : ${rapportSansPush(humain)}.`;
+  `the report gives the local state (SHA and lead over upstream \`git rev-list --count @{u}..HEAD\` if there was a commit), and ${humain} approves`;
+const sansSaDemande = (humain) => `the last message from ${humain} does not ask for it: ${rapportSansPush(humain)}.`;
 
 const NIE = (racines) =>
   new RegExp(
-    `(?<![\\p{L}])(?:n['’]?e?\\s+(?:\\S+\\s+){0,2}(?:${racines})\\p{L}*\\s+(?:pas|jamais|plus)|(?:pas|sans|jamais|inutile)(?:\\s+besoin)?\\s+(?:de\\s+|d['’])?(?:${racines}))`,
+    `(?<![\\p{L}])(?:n['’]?e?\\s+(?:\\S+\\s+){0,2}(?:${racines})\\p{L}*\\s+(?:pas|jamais|plus)|(?:pas|sans|jamais|inutile)(?:\\s+besoin)?\\s+(?:de\\s+|d['’])?(?:${racines})|(?:don['’]?t|do\\s+not|never|not|without|hold\\s+off(?:\\s+on)?|no(?:\\s+need\\s+to)?)\\s+(?:[\\p{L}'’-]+\\s+)?(?:(?:a|an|the|any|this|that)\\s+)?(?:${racines}))`,
     "iu",
   );
-const PUSH_NIE = NIE("push|pouss|publi");
-const MERGE_NIE = NIE("merg|fusionn");
+const PUSH_NIE = NIE(RACINES_DE_PUSH);
+const MERGE_NIE = NIE(RACINES_DE_MERGE);
 
 const valideParLHumain = (prefixe, motif, nie) => (commande, { demande }) => {
   if (!commande.affectations.includes(prefixe)) return false;
@@ -888,12 +889,12 @@ const valideParLHumain = (prefixe, motif, nie) => (commande, { demande }) => {
 
 const fusion = (_segment, commande, contexte) => {
   if (commande.nom !== "gh" || commande.valeurs[0] !== "pr" || commande.valeurs[1] !== "merge") return null;
-  if (commande.valeurs.includes("--admin")) return "`--admin` jamais : il contourne le ruleset de la branche protégée. Le merge passe par les contrôles requis.";
+  if (commande.valeurs.includes("--admin")) return "`--admin` never: it bypasses the protected branch's ruleset. The merge goes through the required checks.";
   if (valideParLHumain("MERGE_DEMANDE", DEMANDE_DE_MERGE, MERGE_NIE)(commande, contexte)) return null;
   const { humain } = contexte;
   return commande.affectations.includes("MERGE_DEMANDE")
-    ? `merge refusé, ${sansSaDemande(humain)}`
-    : `un merge ne part que sur demande explicite ${de(humain)}, dans son dernier message : alors préfixe \`MERGE_DEMANDE=1\`, jamais \`--admin\`. Sinon ${rapportSansPush(humain)}.`;
+    ? `merge refused, ${sansSaDemande(humain)}`
+    : `a merge goes out only on an explicit request from ${humain}, in their last message: then prefix \`MERGE_DEMANDE=1\`, never \`--admin\`. Otherwise ${rapportSansPush(humain)}.`;
 };
 
 const poussee = (_segment, commande, contexte) => {
@@ -903,8 +904,8 @@ const poussee = (_segment, commande, contexte) => {
   if (valideParLHumain("PUSH_DEMANDE", DEMANDE_DE_PUSH, PUSH_NIE)(commande, contexte)) return null;
   const { humain } = contexte;
   return commande.affectations.includes("PUSH_DEMANDE")
-    ? `push refusé, ${sansSaDemande(humain)}`
-    : `${humain} pousse ou valide : un push ou une PR ne part que si son dernier message le demande, alors préfixe \`PUSH_DEMANDE=1\`. Sinon ${rapportSansPush(humain)}.`;
+    ? `push refused, ${sansSaDemande(humain)}`
+    : `${humain} pushes or approves: a push or a PR goes out only if their last message asks for it, then prefix \`PUSH_DEMANDE=1\`. Otherwise ${rapportSansPush(humain)}.`;
 };
 
 const DOCKER_A_VALEUR = new Set(["-t", "--time", "-s", "--signal"]);
@@ -935,9 +936,9 @@ const lireCompose = (commande) => {
 };
 
 const vmPartagee = (prefixe) =>
-  "la VM Docker est partagée entre les projets de la machine : aucun volume ne se supprime ni ne se purge à la main (`volume rm`, `volume prune`, `system prune`, `compose down -v`), " +
-  (prefixe ? `et l'on ne touche que les conteneurs et images \`${prefixe}*\`, nommés. ` : "") +
-  "Pour la place : `docker builder prune -f`, puis `docker image prune -f` sans `-a`.";
+  "the Docker VM is shared between the machine's projects: no volume is removed or pruned by hand (`volume rm`, `volume prune`, `system prune`, `compose down -v`), " +
+  (prefixe ? `and only the \`${prefixe}*\` containers and images are touched, by name. ` : "") +
+  "For space: `docker builder prune -f`, then `docker image prune -f` without `-a`.";
 
 const docker = (_segment, commande, { profil, imagesDeLaCi }) => {
   const prefixe = profil.docker?.prefixe;
@@ -956,7 +957,7 @@ const docker = (_segment, commande, { profil, imagesDeLaCi }) => {
   const [image = ""] = positionnels(args, DOCKER_RUN_A_VALEUR);
   return duDepot(image) || imagesDeLaCi().includes(image)
     ? null
-    : `tout passe par les compose du dépôt (${profil.docker.compose}) : une image tierce lancée à la main a déjà visé le vrai site, et un Postgres hors compose a déjà faussé un chantier.`;
+    : `everything goes through the repository's compose files (${profil.docker.compose}): a third-party image started by hand once targeted the live site, and a Postgres outside compose once skewed a batch.`;
 };
 
 const LECTEURS = new Set(["cat", "head", "tail", "less", "more", "bat", "nl", "strings", "xxd", "od", "base64", "hexdump", "tac"]);
@@ -966,19 +967,19 @@ const SORTIE_REDIRIGEE = /(^|[\s1])>(?!&)/;
 
 const secretAffiche = (segment, commande) => {
   if (LECTEURS.has(commande.nom) && commande.valeurs.some((valeur) => FICHIER_SECRET.test(valeur) && !valeur.endsWith(".example")))
-    return "jamais de secret dans la sortie (un jeton a déjà fini imprimé) : lis une clé nommée non secrète (`grep -E '^MAILPIT_WEB_PORT=' .env.dev`) ou les noms seuls (`cut -d= -f1 .env.dev`).";
+    return "never a secret in the output (a token once ended up printed): read a named non-secret key (`grep -E '^MAILPIT_WEB_PORT=' .env.dev`) or the names alone (`cut -d= -f1 .env.dev`).";
   const compose = lireCompose(commande);
   return compose?.verbe === "config" && !compose.args.some((arg) => CONFIG_SANS_VALEURS.has(arg)) && !SORTIE_REDIRIGEE.test(masquer(segment.texte))
-    ? "jamais de secret dans la sortie : `docker compose config` imprime les valeurs interpolées. Les noms seuls passent par `config --services` ou `config -q` ; le rendu complet va dans un fichier du scratchpad, `config > <scratchpad>/compose.yml`, qui ne s'affiche pas."
+    ? "never a secret in the output: `docker compose config` prints the interpolated values. The names alone go through `config --services` or `config -q`; the full rendering goes to a scratchpad file, `config > <scratchpad>/compose.yml`, which is not displayed."
     : null;
 };
 
 const environnementDeLaBase = (_segment, commande, { profil }) => {
   if (!profil.baseParSession) return null;
   if (["source", "."].includes(commande.nom) && /(^|\/)\.env/.test(commande.valeurs[0] ?? ""))
-    return "ne jamais sourcer un `.env` : `apps/api/.env` force `NODE_ENV=development` et casse `next build`. Base par session : `eval \"$(bash scripts/test-space.sh env --id <id>)\"`.";
+    return "never source a `.env`: `apps/api/.env` forces `NODE_ENV=development` and breaks `next build`. Database per session: `eval \"$(bash scripts/test-space.sh env --id <id>)\"`.";
   return commande.nom === "" && commande.affectations.some((nom) => /^(POSTGRES_\w+|DATABASE_URL|NODE_ENV)$/.test(nom))
-    ? "le shell n'exporte pas une affectation seule : la commande suivante vise la base par défaut. `export POSTGRES_DB=… POSTGRES_SHADOW_DB=…;`, ou l'affectation en préfixe de la commande."
+    ? "the shell does not export a lone assignment: the next command targets the default database. `export POSTGRES_DB=… POSTGRES_SHADOW_DB=…;`, or the assignment as a prefix of the command."
     : null;
 };
 
@@ -987,7 +988,7 @@ const migrationsHorsIndex = (_segment, commande, { profil, nonSuivies }) => {
   const horsIndex = nonSuivies();
   return horsIndex.length === 0
     ? null
-    : `le tier compte les migrations par \`git ls-files\` sur la copie de l'index : ${horsIndex.join(", ")} non suivie(s) le ferai(en)t rougir pour une mauvaise raison. \`git add\` d'abord.`;
+    : `the tier counts the migrations with \`git ls-files\` on the index copy: ${horsIndex.join(", ")}, untracked, would turn it red for the wrong reason. \`git add\` first.`;
 };
 
 const OUTILS_DE_PASSAGE = new Set(["vitest", "jest", "playwright", "lhci", "stryker"]);
@@ -1007,8 +1008,8 @@ const passageConcurrent = (_segment, commande, { profil, racine, processus }) =>
   if (enCours.length === 0) return null;
   const pids = enCours.map((ligne) => ligne.split(/\s+/)[0]).join(", ");
   return (
-    `un autre passage de tests de ce dépôt tourne déjà (pid ${pids}) : deux passages se partagent coverage/.tmp, la base de test et la VM Docker, ` +
-    "et l'un fausse l'autre (le pre-push d'un `git push` en est un). Attends sa notification de fin ; s'il est orphelin, lis-le par `ps -p <pid> -o command=` puis `kill <pid>`."
+    `another test run of this repository is already running (pid ${pids}): two runs share coverage/.tmp, the test database and the Docker VM, ` +
+    "and one skews the other (the pre-push of a `git push` is one). Wait for its end notification; if it is orphaned, read it with `ps -p <pid> -o command=` then `kill <pid>`."
   );
 };
 
@@ -1036,8 +1037,8 @@ const REGLES_DU_SEGMENT = [
 ];
 
 const EDITION =
-  "modification de fichier par le shell : on édite par Read, Edit et Write, parce qu'un remplacement qui ne trouve rien réussit en silence. " +
-  "Une transformation en masse sur des dizaines de fichiers est un script écrit par Write, annoncé, qui compte ses remplacements.";
+  "file modification through the shell: edit with Read, Edit and Write, because a replacement that matches nothing succeeds silently. " +
+  "A bulk transformation over dozens of files is a script written with Write, announced, that counts its replacements.";
 
 const editeSurPlace = ({ nom, valeurs }) =>
   (nom === "sed" && valeurs.some((valeur) => /^-[a-zA-Z]*i/.test(valeur) || valeur.startsWith("--in-place"))) ||
@@ -1060,14 +1061,14 @@ const refusGlobal = (commande, lecture, segments, ou) => {
   if (lecture.ambigu !== null) return lecture.ambigu;
   const heredoc = segments.some((segment) => /(^|[^<])<<(?!<)/.test(masquer(segment.texte)));
   if (heredoc && segments.some((segment) => INTERPRETES.has(lireCommande(segment.mots).nom)))
-    return `heredoc qui nourrit un interpréteur. ${EDITION}`;
+    return `heredoc feeding an interpreter. ${EDITION}`;
   if (segments.some((segment) => editeSurPlace(lireCommande(segment.mots)))) return EDITION;
   if (ou.profil.baseParSession && /DATABASE_URL=["']?postgres(ql)?:\/\//.test(commande))
-    return "jamais d'URL de base saisie : des composants `POSTGRES_*` explicites, ou la base de la session par `eval \"$(bash scripts/test-space.sh env --id <lot>)\"`.";
+    return "never a typed database URL: explicit `POSTGRES_*` components, or the session's database with `eval \"$(bash scripts/test-space.sh env --id <batch>)\"`.";
   const cible = redirectionDesPieces(commande, lecture, ou);
   return cible === null
     ? null
-    : `redirection vers \`${cible}\`, hors du répertoire temporaire : une écriture passe par Write ; un journal va dans le scratchpad (\`LOG=<scratchpad>/x.log; … > "$LOG" 2>&1\`).`;
+    : `redirection to \`${cible}\`, outside the temporary directory: a write goes through Write; a log goes to the scratchpad (\`LOG=<scratchpad>/x.log; … > "$LOG" 2>&1\`).`;
 };
 
 const longueParNature = (commande) => {
@@ -1083,8 +1084,8 @@ const longueParNature = (commande) => {
 const arrierePlanInutile = (segments) =>
   segments.some((segment) => longueParNature(lireCommande(segment.mots)))
     ? null
-    : "`run_in_background` ne sert qu'aux commandes qui dépassent le plafond de 600 s : `git push`, `git commit` (et la suite complète qui le précède), `gitnexus analyze`, la pile e2e navigateur. " +
-      "Une commande ciblée tient au premier plan, et l'on n'attend jamais par `sleep`.";
+    : "`run_in_background` only serves commands beyond the 600 s ceiling: `git push`, `git commit` (and the full suite before it), `gitnexus analyze`, the browser e2e stack. " +
+      "A targeted command fits in the foreground, and nothing waits with `sleep`.";
 
 const lireProcessus = () =>
   (spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" }).stdout ?? "")
@@ -1200,8 +1201,8 @@ export const reecrituresDuShell = (commande) => {
   return {
     texte: pipefail ? `set -o pipefail; ${texte}` : texte,
     raisons: [
-      ...(grep === null ? [] : ["`git grep -E` ignore `\\b`, elle part en `-P`"]),
-      ...(pipefail ? ["un verdict derrière un pipe part sous `set -o pipefail`"] : []),
+      ...(grep === null ? [] : ["`git grep -E` ignores `\\b`, it runs as `-P`"]),
+      ...(pipefail ? ["a verdict behind a pipe runs under `set -o pipefail`"] : []),
     ],
   };
 };
@@ -1212,7 +1213,7 @@ export const ecritureDuShell = (commande) => {
   const lecture = lireLaCommande(commande);
   if (/(^|[^<])<<(?!<)/.test(lecture.masque)) return "heredoc";
   const cible = redirectionDesPieces(commande, lecture, null);
-  if (cible !== null) return `redirection vers ${cible}`;
+  if (cible !== null) return `redirection to ${cible}`;
   for (const segment of segmentsDe(commande, lecture)) {
     const ecriture = ecritureDuSegment(lireCommande(segment.mots));
     if (ecriture !== null) return ecriture;
@@ -1239,17 +1240,17 @@ function juger() {
       humain: reglagesDe().humain,
     });
     if (refus === null) {
-      const toutes = [...raisons, ...(auPremierPlan ? ["une commande sous le plafond part au premier plan, avec 600 s de délai"] : [])];
+      const toutes = [...raisons, ...(auPremierPlan ? ["a command under the ceiling runs in the foreground, with a 600 s timeout"] : [])];
       if (toutes.length === 0) return;
       const updatedInput = { ...entree.tool_input, command: commande, ...(auPremierPlan ? { run_in_background: false, timeout: PLAFOND_DU_PREMIER_PLAN } : {}) };
-      const additionalContext = `[garde-du-shell] réécrite : ${toutes.join(" ; ")} : ${commande}`;
+      const additionalContext = `[garde-du-shell] rewritten: ${toutes.join("; ")}: ${commande}`;
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput, additionalContext } }));
       return;
     }
-    process.stderr.write(`[garde-du-shell] refus : ${refus}\n`);
+    process.stderr.write(`[garde-du-shell] refused: ${refus}\n`);
     process.exitCode = 2;
   } catch (panne) {
-    process.stderr.write(`[garde-du-shell] panne, commande laissée passer : ${panne}\n`);
+    process.stderr.write(`[garde-du-shell] failure, command let through: ${panne}\n`);
   }
 }
 

@@ -7,7 +7,7 @@ import { PROFIL_GENERIQUE } from "./depots.mjs";
 import { depotGit, git, juge } from "./essais-de-la-garde.mjs";
 
 const dans = (depot, commande, options = {}) => juge(commande, { cwd: depot, racine: depot, ...options });
-const SORTIES = (n) => `réécris ou retire ces citations, ou relance avec \`CITANTS_LUS=${n}\` en préfixe du commit`;
+const SORTIES = (n) => `rewrite or remove these citations, or rerun with \`CITANTS_LUS=${n}\` as a prefix of the commit`;
 
 test("LEC-4.1 · un commit qui retire un fichier encore cité est refusé et nomme le citant", () => {
   const depot = depotGit({
@@ -30,15 +30,15 @@ test("LEC-4.1 · un commit qui retire un fichier encore cité est refusé et nom
   rmSync(join(depot, "docs/a.md"));
   assert.equal(
     dans(depot, "git commit -F m -- docs/a.md"),
-    "ce commit retire des chemins que des fichiers suivis citent encore (5 citations) :\n" +
+    "this commit removes paths that tracked files still cite (5 citations):\n" +
       "docs/b.md:1 → docs/a.md\nindex.md:1 → docs/a.md\nindex.md:2 → docs/a.md\nindex.md:3 → docs/a.md\nindex.md:4 → docs/a.md\n" +
-      `${SORTIES(5)} ; ou rends le fichier par \`git restore --source=HEAD --staged --worktree -- <f>\`.`,
+      `${SORTIES(5)}; or restore the file with \`git restore --source=HEAD --staged --worktree -- <f>\`.`,
   );
   assert.equal(
     dans(depot, "git commit -F m -- docs/a.md", { profil: { ...PROFIL_GENERIQUE, arbrePartage: true } }).split("\n").at(-1),
     `${SORTIES(5)}.`,
   );
-  assert.equal(dans(join(depot, "docs"), "git commit -F m -- 'a.*'", { racine: depot }).split("\n")[0], "ce commit retire des chemins que des fichiers suivis citent encore (5 citations) :");
+  assert.equal(dans(join(depot, "docs"), "git commit -F m -- 'a.*'", { racine: depot }).split("\n")[0], "this commit removes paths that tracked files still cite (5 citations):");
 
   rmSync(join(depot, "docs/b.md"));
   assert.match(dans(depot, "git commit -F m -- docs/a.md docs/b.md") ?? "", /\(4 citations\)[^]*index\.md:4 → docs\/a\.md\n(?!docs\/b)/);
@@ -46,7 +46,7 @@ test("LEC-4.1 · un commit qui retire un fichier encore cité est refusé et nom
   rmSync(join(depot, "docs/z.md"));
   assert.equal(dans(depot, "git commit -F m -- docs/z.md"), null);
   rmSync(join(depot, "AGENTS.md"));
-  assert.match(dans(depot, "git commit -F m -- AGENTS.md") ?? "", /\(1 citation\) :\nCLAUDE\.md:1 → AGENTS\.md\n/);
+  assert.match(dans(depot, "git commit -F m -- AGENTS.md") ?? "", /\(1 citation\):\nCLAUDE\.md:1 → AGENTS\.md\n/);
 
   const reecrit = depotGit({ "docs/a.md": "a\n", "index.md": "Voir docs/a.md\n" });
   rmSync(join(reecrit, "docs/a.md"));
@@ -68,5 +68,5 @@ test("LEC-4.1 · un commit qui retire un fichier encore cité est refusé et nom
   rmSync(join(nombreux, "docs/a.md"));
   const refus = dans(nombreux, "git commit -F m -- docs/a.md") ?? "";
   assert.equal(refus.split("\n").filter((ligne) => ligne.includes(" → ")).length, 20);
-  assert.match(refus, /^ce commit retire des chemins que des fichiers suivis citent encore \(25 citations\) :\n[^]*\nindex\.md:20 → docs\/a\.md\n… et 5 autres\nréécris ou retire ces citations, ou relance avec `CITANTS_LUS=25`/);
+  assert.match(refus, /^this commit removes paths that tracked files still cite \(25 citations\):\n[^]*\nindex\.md:20 → docs\/a\.md\n… and 5 more\nrewrite or remove these citations, or rerun with `CITANTS_LUS=25`/);
 });

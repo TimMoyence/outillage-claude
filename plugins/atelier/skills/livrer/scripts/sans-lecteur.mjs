@@ -103,18 +103,19 @@ for (const fichier of suivis) {
     lus.occurrences.set(fichier, (lus.occurrences.get(fichier) ?? 0) + 1);
   }
 }
+const AUCUN_LECTEUR = "no reader";
 const verdictDe = ({ nom, fichier }) => {
   const { production, tests, occurrences } = lecteurs.get(nom);
   if ([...production].some((autre) => autre !== fichier) || (occurrences.get(fichier) ?? 0) > 1) return null;
-  return tests.size > 0 ? "lu seulement par des tests" : "aucun lecteur";
+  return tests.size > 0 ? "read only by tests" : AUCUN_LECTEUR;
 };
 const outilDeTest = (fichier) => OUTIL_DE_TEST.test(texteLisible(fichier) ?? "");
 const orphelins = candidats
   .map((candidat) => ({ ...candidat, verdict: verdictDe(candidat) }))
-  .filter(({ fichier, verdict }) => verdict === "aucun lecteur" || (verdict !== null && !outilDeTest(fichier)));
-if (orphelins.length > 0) process.stdout.write("sans lecteur :\n");
+  .filter(({ fichier, verdict }) => verdict === AUCUN_LECTEUR || (verdict !== null && !outilDeTest(fichier)));
+if (orphelins.length > 0) process.stdout.write("without a reader:\n");
 for (const { nom, fichier, debut, verdict } of orphelins) process.stdout.write(`  ${nom}  ${fichier}:${debut}  ${verdict}\n`);
 process.stdout.write(
-  `SANS_LECTEUR=${orphelins.length} nom(s) · ${candidats.length} nom(s) jugé(s) · ${suivis.length} fichier(s) lu(s)${illisibles.length === 0 ? "" : ` · illisibles : ${illisibles.join(", ")}`}\n`,
+  `SANS_LECTEUR=${orphelins.length} name(s) · ${candidats.length} name(s) judged · ${suivis.length} file(s) read${illisibles.length === 0 ? "" : ` · unreadable: ${illisibles.join(", ")}`}\n`,
 );
 process.exitCode = orphelins.length === 0 ? 0 : 1;

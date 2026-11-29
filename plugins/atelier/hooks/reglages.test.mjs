@@ -17,7 +17,7 @@ test("le nom de celui qui décide se déduit du nom git, premier mot capitalisé
 
 test("sans fichier, les réglages valent le nom git et aucun profil, sans rien écrire", () => {
   const ici = dossier();
-  assert.deepEqual(reglagesDe(ici, "tim-M"), { humain: "Tim", profils: {} });
+  assert.deepEqual(reglagesDe(ici, "tim-M"), { humain: "Tim", profils: {}, reglesDesactivees: [] });
   assert.equal(existsSync(join(ici, "atelier.json")), false);
 });
 
@@ -25,20 +25,20 @@ test("la première conversation crée le fichier, les suivantes le lisent sans l
   const ici = dossier();
   assert.equal(initialiserLesReglages(ici, "tim-M"), true);
   assert.deepEqual(JSON.parse(readFileSync(join(ici, "atelier.json"), "utf8")), { humain: "Tim", profils: {} });
-  writeFileSync(join(ici, "atelier.json"), JSON.stringify({ humain: "Timothée", profils: { boutique: { strykerEnPause: true } } }));
+  writeFileSync(join(ici, "atelier.json"), JSON.stringify({ humain: "Timothée", profils: { boutique: { strykerEnPause: true } }, reglesDesactivees: [5, "7", 9] }));
   assert.equal(initialiserLesReglages(ici, "tim-M"), false);
-  assert.deepEqual(reglagesDe(ici, "tim-M"), { humain: "Timothée", profils: { boutique: { strykerEnPause: true } } });
+  assert.deepEqual(reglagesDe(ici, "tim-M"), { humain: "Timothée", profils: { boutique: { strykerEnPause: true } }, reglesDesactivees: [5, 9] });
 });
 
 test("un fichier illisible ou partiel retombe sur les valeurs déduites", () => {
   const ici = dossier();
   writeFileSync(join(ici, "atelier.json"), "{ pas du json");
-  assert.deepEqual(reglagesDe(ici, "tim-M"), { humain: "Tim", profils: {} });
-  writeFileSync(join(ici, "atelier.json"), JSON.stringify({ profils: { a: {} } }));
-  assert.deepEqual(reglagesDe(ici, "tim-M"), { humain: "Tim", profils: { a: {} } });
+  assert.deepEqual(reglagesDe(ici, "tim-M"), { humain: "Tim", profils: {}, reglesDesactivees: [] });
+  writeFileSync(join(ici, "atelier.json"), JSON.stringify({ profils: { a: {} }, reglesDesactivees: "5" }));
+  assert.deepEqual(reglagesDe(ici, "tim-M"), { humain: "Tim", profils: { a: {} }, reglesDesactivees: [] });
 });
 
 test("sans dossier de données, les réglages restent déduits", () => {
-  assert.deepEqual(reglagesDe(undefined, "tim-M"), { humain: "Tim", profils: {} });
+  assert.deepEqual(reglagesDe(undefined, "tim-M"), { humain: "Tim", profils: {}, reglesDesactivees: [] });
   assert.equal(initialiserLesReglages(undefined, "tim-M"), false);
 });

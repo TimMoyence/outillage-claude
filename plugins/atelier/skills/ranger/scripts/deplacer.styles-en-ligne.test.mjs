@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { contenus, depot, ranger } from "./depot-de-test.mjs";
+import { contenus, depot, ranger } from "./depot.support.mjs";
 
 test("RNG-01 · un @use écrit dans les styles en ligne d'un composant suit son partiel quand le composant bouge", () => {
   const racine = depot({

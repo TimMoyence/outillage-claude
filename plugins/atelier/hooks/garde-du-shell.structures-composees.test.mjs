@@ -25,5 +25,5 @@ test("LEC-4.7 · if, for, while et until se jugent comme un groupe { }, et le } 
   ])
     assert.equal(depuis(cwd, commande), refusDuPartage, `${commande} a franchi le garde`);
   assert.equal(depuis(partage, `if true; then cd ${seul}; fi; git rm a.md`), null);
-  assert.match(depuis(partage, `echo x | while read l; do cd ${seul}; done; git rm a.md`) ?? "", /^le dossier où ce git s'exécute ne se lit pas/);
+  assert.match(depuis(partage, `echo x | while read l; do cd ${seul}; done; git rm a.md`) ?? "", /^the folder this git runs in cannot be read/);
 });

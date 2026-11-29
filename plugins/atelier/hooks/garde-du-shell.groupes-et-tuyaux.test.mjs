@@ -25,5 +25,5 @@ test("LEC-4.7 · un cd dans un groupe { } en tête de tuyau ou en fond ne dépla
     assert.equal(depuis(hors, commande), refusDuPartage, `${commande} a franchi le garde`);
   assert.equal(depuis(partage, `{ cd ${seul}; }; git rm a.md`), null);
   for (const commande of [`ls | { cd ${seul}; }; git rm a.md`, `ls |& cd ${seul}; git rm a.md`, `ls |\ncd ${seul}; git rm a.md`])
-    assert.match(depuis(partage, commande) ?? "", /^le dossier où ce git s'exécute ne se lit pas/, `${commande} a franchi le garde`);
+    assert.match(depuis(partage, commande) ?? "", /^the folder this git runs in cannot be read/, `${commande} a franchi le garde`);
 });

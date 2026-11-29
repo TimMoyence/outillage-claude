@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { contenus, depot, ranger } from "./depot-de-test.mjs";
+import { contenus, depot, ranger } from "./depot.support.mjs";
 
 test("RNG-02 · un chemin écrit depuis la racine suit le fichier ou le dossier déclaré, et une réécriture déclarée s'applique", () => {
   const racine = depot({

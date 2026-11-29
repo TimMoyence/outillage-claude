@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { depotGit, jugeDepuis } from "./essais-de-la-garde.mjs";
 
 const BARRE =
-  "une barre oblique inverse devant `\\` ou `$` dans un accent grave s'y retire avant que le corps se lise, ce que la garde ne suit pas : écris `$( … )`.";
+  "a backslash before `\\` or `$` inside a backtick is removed before the body is read, which the guard does not follow: write `$( … )`.";
 
 test("LEC-4.7 · une barre devant \\ ou $ dans un accent grave se refuse", () => {
   const partage = depotGit({ "a.md": "a\n" });

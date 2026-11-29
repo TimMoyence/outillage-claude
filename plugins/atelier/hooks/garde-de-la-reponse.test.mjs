@@ -75,7 +75,7 @@ test("un bloc a quatre accents graves cite tout ce qu'il contient, bloc imbrique
 });
 
 test("une question, une offre ou une attente en prose est refusee", () => {
-  refuse(["On commite ?", "Je pousse maintenant ?\n\nLe reste est vert."], /question en prose/);
+  refuse(["On commite ?", "Je pousse maintenant ?\n\nLe reste est vert."], /question in prose/);
   refuse(
     [
       "Veux-tu que je lance le pre-push.",
@@ -93,7 +93,7 @@ test("une question, une offre ou une attente en prose est refusee", () => {
       "Pour le commit, la PR et la mise en production, c'est ta décision.",
       "Une fois que tu l'auras rendu accessible au sandbox, la skill publier pourra se charger du commit.",
     ],
-    /offre ou une attente/,
+    /offer or a wait/,
   );
   passe([
     "Je ne peux pas lire la trace : elle est supprimée à la fin du run, donc je l'ai rejoué.",
@@ -119,23 +119,23 @@ test("un seau de reste est refuse", () => {
       "Le lot est vert.\n\nÀ savoir : le bundle pèse 1,2 Mo.",
       "Le lot est vert.\n\n**À savoir**\n- le bundle pèse 1,2 Mo.",
     ],
-    /seau de reste/,
+    /leftovers bucket/,
   );
 });
 
 test("un report a plus tard est refuse, pas la phrase qui dit ce que la suite n'aura pas a refaire", () => {
-  refuse(["On le reprendra dans une prochaine session.", "Je le ferai lors d'une prochaine PR.", "À voir à la prochaine passe."], /seau de reste/);
+  refuse(["On le reprendra dans une prochaine session.", "Je le ferai lors d'une prochaine PR.", "À voir à la prochaine passe."], /leftovers bucket/);
   passe(["Tes choix sont enregistrés, pour qu'une prochaine session ne te les redemande pas."]);
 });
 
 test("le refus nomme celui que les reglages designent", () => {
-  assert.match(refusDeLaReponse("On commite ?", "Élodie") ?? "", /question à Élodie/);
+  assert.match(refusDeLaReponse("On commite ?", "Élodie") ?? "", /question to Élodie/);
 });
 
 test("le refus demande la reponse entiere, pour que la reponse finale ne perde rien de ce qui etait etabli", () => {
   const refus = refusDeLaReponse("Le lot est vert.\n\nOn commite ?") ?? "";
-  assert.match(refus, /Réécris la réponse entière, sans ces formes/);
-  assert.doesNotMatch(refus, /Réécris la fin/);
+  assert.match(refus, /Rewrite the whole answer without these forms/);
+  assert.doesNotMatch(refus, /Rewrite the end/);
 });
 
 test("un rouge range chez une autre session ou avant le lot est refuse", () => {
@@ -155,7 +155,7 @@ test("un rouge range chez une autre session ou avant le lot est refuse", () => {
       "Deux specs échouent sur le travail de la session voisine. Je n'ai rien corrigé.",
       "Le typecheck rougit sur un fichier d'une autre session, pas encore corrigé.",
     ],
-    /rouge rangé/,
+    /red filed away/,
   );
   passe([
     "Un fichier tenu par une session voisine se relit juste avant l'édition.",
@@ -171,10 +171,10 @@ test("un rouge range chez une autre session ou avant le lot est refuse", () => {
 test("le rouge d'un fichier tenu par une voisine active se corrige aussi, relu juste avant l'edition", () => {
   const laisse = "Deux specs échouent dans `apps/web/a.spec.ts:12`, tenu par une session voisine active : je n'y touche pas.";
   const refus = refusDeLaReponse(laisse) ?? "";
-  assert.match(refus, /rouge rangé/);
-  assert.match(refus, /relis-le juste avant de l’éditer/);
-  assert.doesNotMatch(refus, /voisine active tient encore/);
-  assert.match(refusDeLaReponse("`apps/web/a.spec.ts:12` échoue chez la voisine ; je peux aussi le corriger.") ?? "", /offre ou une attente/);
+  assert.match(refus, /red filed away/);
+  assert.match(refus, /re-read it just before editing/);
+  assert.doesNotMatch(refus, /active neighbour still holds/);
+  assert.match(refusDeLaReponse("`apps/web/a.spec.ts:12` échoue chez la voisine ; je peux aussi le corriger.") ?? "", /offer or a wait/);
 });
 
 test("une affirmation non mesuree est refusee", () => {
@@ -184,31 +184,66 @@ test("une affirmation non mesuree est refusee", () => {
       "La branche est sans doute la même chose en plus abouti.",
       "Ça devrait passer au push.",
     ],
-    /non mesurée/,
+    /unmeasured claim/,
   );
+});
+
+test("les memes formes se refusent en anglais, et un rapport anglais mesure passe", () => {
+  refuse(["Shall I commit?", "Want me to open the PR?"], /question in prose/);
+  refuse(
+    [
+      "I can also open the PR.",
+      "Let me know if that works for you.",
+      "I could wire the screen next.",
+      "I'm waiting for your go-ahead.",
+      "The merge is up to you.",
+      "If you want, I can fix it test first.",
+      "Once you have given access, the skill will commit.",
+    ],
+    /offer or a wait/,
+  );
+  refuse(
+    ["That is out of scope.", "Open points: the monthly view.", "Known limitations: the track plan.", "Two specs are still red.", "The test is flaky under load.", "We will handle it in a follow-up PR.", "I'll do it later."],
+    /leftovers bucket/,
+  );
+  refuse(
+    [
+      "Two specs fail, but they are pre-existing.",
+      "The lint breaks on a rule from another session: it is not in my diff.",
+      "The typecheck fails on a file of a neighbouring session.",
+    ],
+    /red filed away/,
+  );
+  refuse(["The cause is probably the cache.", "It should pass on push."], /unmeasured claim/);
+  passe([
+    "The batch is green: 23 tests pass, eslint returns 0.",
+    "I cannot read the trace: it is deleted at the end of the run, so I replayed it.",
+    "The red of the neighbouring session is fixed: `a.spec.ts` passes, 12 of 12.",
+    "A file held by a neighbouring session is re-read just before editing.",
+  ]);
 });
 
 test("tout tour qui a ecrit du code rappelle l'audit, sans exiger de commit", () => {
   const rappel = rappelDeCloture(["/depot/apps/api/src/a.ts"], false);
   for (const etape of [
-    /audite et revalide le code produit/,
+    /audit and revalidate the code produced/,
     /KISS\/DRY/,
-    /responsabilités claires/,
-    /front et back/,
-    /routes précisément typés/,
-    /duplications sémantiques/,
+    /clear responsibilities/,
+    /front end and back end/,
+    /precisely typed routes/,
+    /semantic duplications/,
     /`node \/\S+\/skills\/livrer\/scripts\/formes\.mjs <base>`/,
-    /calculs et leurs gardes/,
-    /ce que le lot laisse sans lecteur par `node \/\S+\/skills\/livrer\/scripts\/sans-lecteur\.mjs <base>` et supprime-le/,
-    /cas limites des fonctions nouvelles/,
-    /contrôles pertinents/,
-    /limites restantes/,
-    /task lists entièrement terminées/,
-    /ni commit/,
+    /computations and their guards/,
+    /what the batch leaves without a reader with `node \/\S+\/skills\/livrer\/scripts\/sans-lecteur\.mjs <base>` and delete it/,
+    /edge cases of the new functions/,
+    /relevant checks/,
+    /remaining limits/,
+    /fully finished task lists/,
+    /neither a commit/,
   ])
     assert.match(rappel, etape);
   assert.doesNotMatch(rappel, /pnpm dup:ast/);
-  assert.match(rappelDeCloture(["/depot/apps/api/src/a.ts"], true), /`pnpm dup:ast` puis `node \/\S+\/formes\.mjs <base>`/);
+  assert.match(rappelDeCloture(["/depot/apps/api/src/a.ts"], true), /`pnpm dup:ast` then `node \/\S+\/formes\.mjs <base>`/);
 });
 
 test("ni une lecture ni une ecriture hors code ne rappellent l'audit", () => {
@@ -244,13 +279,13 @@ test("le rouge d'un fichier ecrit par une voisine active se refuse, comme celui 
     );
   transcrire(moi, []);
   transcrire(voisine, [fichier]);
-  assert.match(fin().stderr, /rouge rangé/);
+  assert.match(fin().stderr, /red filed away/);
   const ilYaDeuxHeures = new Date(Date.now() - 2 * 60 * 60 * 1000);
   utimesSync(voisine, ilYaDeuxHeures, ilYaDeuxHeures);
-  assert.match(fin().stderr, /rouge rangé/);
+  assert.match(fin().stderr, /red filed away/);
   transcrire(voisine, [fichier]);
   transcrire(moi, [fichier]);
-  assert.match(fin().stderr, /rouge rangé/);
+  assert.match(fin().stderr, /red filed away/);
 });
 
 test("un LIVRÉ n'existe que sur une task list livrable", () => {
@@ -266,7 +301,7 @@ test("un LIVRÉ juge la task list que la session a tenue, sans que le rapport la
   const { racine, tasklist, transcription } = depotLivre();
   const sansTasklist = join(racine, "autre.jsonl");
   transcrire(sansTasklist, [], undefined);
-  assert.match(refusDuLivre(RAPPORT_LIVRE, racine, sansTasklist) ?? "", /LIVRÉ sans task list/);
+  assert.match(refusDuLivre(RAPPORT_LIVRE, racine, sansTasklist) ?? "", /Delivered without a task list/);
   assert.doesNotMatch(RAPPORT_LIVRE, /tasklist|ROUGE · VERT/);
   assert.equal(refusDuLivre(RAPPORT_LIVRE, racine, transcription), null);
   const ecrite = join(racine, "ecrite.jsonl");
@@ -274,14 +309,16 @@ test("un LIVRÉ juge la task list que la session a tenue, sans que le rapport la
   assert.equal(refusDuLivre(RAPPORT_LIVRE, racine, ecrite), null);
   const lue = join(racine, "lue.jsonl");
   writeFileSync(lue, JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: `cat ${tasklist}` } }] } }));
-  assert.match(refusDuLivre(RAPPORT_LIVRE, racine, lue) ?? "", /LIVRÉ sans task list/);
+  assert.match(refusDuLivre(RAPPORT_LIVRE, racine, lue) ?? "", /Delivered without a task list/);
 });
 
 test("le verdict est le titre du rapport, jamais une mention en cours de phrase", () => {
   const { racine, transcription } = depotLivre();
   const sansTasklist = join(racine, "autre.jsonl");
   transcrire(sansTasklist, [], undefined);
-  assert.match(refusDuLivre("# Livré — Pointage Tech\n\nLa frise garde la durée.", racine, sansTasklist) ?? "", /LIVRÉ sans task list/);
+  assert.match(refusDuLivre("# Livré — Pointage Tech\n\nLa frise garde la durée.", racine, sansTasklist) ?? "", /Delivered without a task list/);
+  assert.match(refusDuLivre("## Delivered — Timesheet\n\nThe timeline keeps the duration.", racine, sansTasklist) ?? "", /Delivered without a task list/);
+  assert.equal(refusDuLivre("The batch is not delivered yet.\n\n## Delivered yesterday", racine, sansTasklist), null);
   assert.equal(refusDuLivre("Le lot n'est pas encore livré.\n\n## Livrées hier", racine, sansTasklist), null);
   assert.equal(refusDuLivre("Le gabarit :\n\n```markdown\n## Livré — <écran> : <la feature>\n```", racine, sansTasklist), null);
   assert.equal(refusDuLivre(RAPPORT_LIVRE, racine, transcription), null);
@@ -291,7 +328,7 @@ test("une preuve qui n'est pas une chaîne est un grief du LIVRÉ, jamais une pa
   const { racine, tasklist, lot, transcription } = depotLivre();
   for (const preuve of [["ROUGE · VERT EXIT=0"], { vert: "EXIT=0" }, "   "]) {
     writeFileSync(tasklist, JSON.stringify({ ...lot, steps: [{ ...lot.steps[0], preuve }] }));
-    assert.match(refusDuLivre(RAPPORT_LIVRE, racine, transcription) ?? "", /S1 vert sans preuve/, JSON.stringify(preuve));
+    assert.match(refusDuLivre(RAPPORT_LIVRE, racine, transcription) ?? "", /S1 vert without evidence/, JSON.stringify(preuve));
   }
 });
 
@@ -300,7 +337,7 @@ test("un LIVRÉ se juge dans le dépôt que nomme sa task list, même quand la s
   writeFileSync(tasklist, JSON.stringify({ ...lot, depot: basename(racine) }));
   assert.equal(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription), null);
   writeFileSync(join(racine, "a.mjs"), "export const a = 2;\n");
-  assert.match(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription) ?? "", /S1 a bougé depuis sa contre-preuve/);
+  assert.match(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription) ?? "", /S1 moved since its counter-proof/);
 });
 
 test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un LIVRÉ livrable", () => {
@@ -314,8 +351,8 @@ test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un L
   writeFileSync(join(racine, "a.mjs"), "export const a = 2;\n");
   const refus = fin();
   assert.equal(refus.status, 2);
-  assert.match(refus.stderr, /le lot a bougé depuis le jugement du breaker/);
-  assert.doesNotMatch(refus.stderr, /audite et revalide/);
+  assert.match(refus.stderr, /the batch moved since the breaker's judgement/);
+  assert.doesNotMatch(refus.stderr, /audit and revalidate/);
   lot.steps[0].contre_preuve.empreinte = empreinteDeLaStep(lot.steps[0], racine);
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
   writeFileSync(tasklist, JSON.stringify(lot));
@@ -368,8 +405,8 @@ test("sous livrer, un tour qui a écrit du code se clôt sur le rapport LIVRÉ o
   const fin = sousLivrer(["src/a.ts"]);
   const enRoute = fin("S2 est verte : 4 tests passent, EXIT=0.");
   assert.equal(enRoute.status, 2);
-  assert.match(enRoute.stderr, /`## Livré — <écran>`/);
-  assert.doesNotMatch(enRoute.stderr, /audite et revalide/);
+  assert.match(enRoute.stderr, /`## Delivered — <screen>`/);
+  assert.doesNotMatch(enRoute.stderr, /audit and revalidate/);
   assert.equal(fin("## Bloqué — Pointage Tech\n\nLe contrat se contredit sur la pause.").status, 0);
   assert.equal(fin("Verdict    : BLOCK\nLe contrat se contredit sur la pause.").status, 2);
   assert.equal(fin("S2 est verte. Le rapport aura cette forme :\n\n```\n## Bloqué — <écran>\n```").status, 2);
@@ -387,7 +424,7 @@ test("après un LIVRÉ accepté, un tour hors livrer qui écrit du code n'exige 
   writeFileSync(transcription, lignes.map((ligne) => JSON.stringify(ligne)).join("\n"));
   const fin = finDeTour({ session_id: `test-${randomUUID()}`, cwd: depot, transcript_path: transcription, last_assistant_message: "Option ajoutée." }, { CLAUDE_PROJECT_DIR: depot });
   assert.doesNotMatch(fin.stderr, /## Livré/);
-  assert.match(fin.stderr, /audite et revalide le code produit/);
+  assert.match(fin.stderr, /audit and revalidate the code produced/);
 });
 
 test("sous livrer, un tour qui n'a écrit aucun code se clôt librement", () => {
@@ -407,7 +444,7 @@ test("le hook lit les ecritures du tour dans la transcription, et ne rappelle pa
   ecrire(join(depot, "src/a.ts"));
   const bloque = fin(false);
   assert.equal(bloque.status, 2);
-  assert.match(bloque.stderr, /audite et revalide/);
+  assert.match(bloque.stderr, /audit and revalidate/);
   assert.match(bloque.stderr, /`pnpm dup:ast`/);
   assert.equal(fin(true).status, 0);
   ecrire("/ailleurs/src/a.ts");

@@ -118,12 +118,12 @@ test("--prochaine rend la step en cours sans son état d'avant, ou la phase quan
   writeFileSync(tasklist, JSON.stringify(lot));
   const enCours = etat(racine, tasklist, "--prochaine");
   assert.equal(enCours.status, 0, enCours.stderr);
-  assert.match(enCours.stdout, /^pause · boucle · prochaine step S2 rouge : la pause du samedi compte$/m);
+  assert.match(enCours.stdout, /^pause · loop · next step S2 rouge: la pause du samedi compte$/m);
   assert.match(enCours.stdout, /"id": "S2"/);
   assert.doesNotMatch(enCours.stdout, /"id": "S1"|avant|blob:/);
   lot.steps.pop();
   writeFileSync(tasklist, JSON.stringify(lot));
-  assert.equal(etat(racine, tasklist, "--prochaine").stdout, "pause · passe finale : audit, breaker, puis le rapport\n");
+  assert.equal(etat(racine, tasklist, "--prochaine").stdout, "pause · final pass: audit, breaker, then the report\n");
 });
 
 const lotSansModule = (mode) => {
@@ -149,10 +149,10 @@ test("un rouge de chargement n'est pas le rouge de la regle : squelette vide ou 
   for (const squelette of ["", "export const autre = () => 0;\n"]) {
     const { racine, tasklist, sortie } = contrePreuveSurSquelette(squelette);
     assert.equal(sortie.status, 1, `${JSON.stringify(squelette)} : ${sortie.stdout}`);
-    assert.match(sortie.stdout, /rouge de chargement/);
+    assert.match(sortie.stdout, /loading red/);
     const lot = JSON.parse(readFileSync(tasklist, "utf8"));
     assert.equal(lot.steps[0].contre_preuve.cause, "chargement");
-    assert.match(griefsDuLivrable(lot, racine, tasklist).join("\n"), /S1 : la contre-preuve rougit au chargement, pas sur l'assertion de la règle/);
+    assert.match(griefsDuLivrable(lot, racine, tasklist).join("\n"), /S1: the counter-proof fails at loading, not on the rule's assertion/);
   }
   const { tasklist, sortie } = contrePreuveSurSquelette("export const heures = () => 0;\n");
   assert.equal(sortie.status, 0, sortie.stdout);
@@ -210,7 +210,7 @@ test("seul un rouge de chargement bloque : une cause inconnue passe, ecrite et a
   avecCommande(tasklist, "echo 'Error: fixture introuvable'; exit 1");
   const sortie = contrePreuveDe(racine, tasklist);
   assert.equal(sortie.status, 0, sortie.stdout);
-  assert.match(sortie.stdout, /rouge de cause inconnue : vérifie qu'il vient de l'assertion de la règle/);
+  assert.match(sortie.stdout, /red of unknown cause: check that it comes from the rule's assertion/);
   const lot = JSON.parse(readFileSync(tasklist, "utf8"));
   assert.equal(lot.steps[0].contre_preuve.cause, "inconnue");
   assert.doesNotMatch(griefsDuLivrable(lot, racine, tasklist).join("\n"), /contre-preuve/);
@@ -220,7 +220,7 @@ test("hors refactor, un module neuf se gele par son squelette, jamais absent", (
   const { racine, tasklist } = lotSansModule("bug");
   const gel = etat(racine, tasklist, "--gel", "S1");
   assert.equal(gel.status, 2, gel.stdout);
-  assert.match(gel.stdout, /heures\.mjs n'existe pas : un module neuf se gèle par son squelette exporté/);
+  assert.match(gel.stdout, /heures\.mjs does not exist: a new module is frozen through its exported skeleton/);
   assert.equal(JSON.parse(readFileSync(tasklist, "utf8")).steps[0].avant, undefined);
   const refactor = lotSansModule("refactor");
   assert.equal(etat(refactor.racine, refactor.tasklist, "--gel", "S1").status, 0);
@@ -234,12 +234,12 @@ test("sans etat d'avant, ou pour un fichier ajoute apres le gel, la contre-preuv
   writeFileSync(tasklist, JSON.stringify(lot, null, 2));
   const horsDuGel = contrePreuveDe(racine, tasklist);
   assert.equal(horsDuGel.status, 2, horsDuGel.stdout);
-  assert.match(horsDuGel.stdout, /neuf\.mjs n'est pas dans l'état d'avant de S1/);
+  assert.match(horsDuGel.stdout, /neuf\.mjs is not in the before-state of S1/);
   delete lot.steps[0].avant;
   writeFileSync(tasklist, JSON.stringify(lot, null, 2));
   const sansAvant = contrePreuveDe(racine, tasklist);
   assert.equal(sansAvant.status, 2);
-  assert.match(sansAvant.stdout, /S1 n'a pas d'état d'avant : la step se gèle par --gel S1 avant la production/);
+  assert.match(sansAvant.stdout, /S1 has no before-state: the step is frozen with --gel S1 before the production/);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), "export const heures = () => 8;\n");
 });
 
@@ -250,7 +250,7 @@ test("la contre-preuve rejoue le test sur la production de base : il rougit, la 
   const { racine, tasklist } = depotAvecBase(TEST_DE_LA_REGLE);
   const sortie = contrePreuveDe(racine, tasklist);
   assert.equal(sortie.status, 0, sortie.stdout + sortie.stderr);
-  assert.match(sortie.stdout, /S1 contre-preuve : node --test heures\.test\.mjs → EXIT=1/);
+  assert.match(sortie.stdout, /S1 counter-proof: node --test heures\.test\.mjs → EXIT=1/);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), "export const heures = () => 8;\n");
   const step = JSON.parse(readFileSync(tasklist, "utf8")).steps[0];
   assert.equal(step.contre_preuve.exit, 1);
@@ -263,7 +263,7 @@ test("un test qui passe sans le code de la step ne prouve pas la regle", () => {
   assert.equal(sortie.status, 1);
   const lot = JSON.parse(readFileSync(tasklist, "utf8"));
   assert.equal(lot.steps[0].contre_preuve.exit, 0);
-  assert.match(griefsDuLivrable(lot, racine, tasklist).join("\n"), /S1 : la contre-preuve passe sans le code de la step/);
+  assert.match(griefsDuLivrable(lot, racine, tasklist).join("\n"), /S1: the counter-proof passes without the step's code/);
 });
 
 const avecCommande = (tasklist, cmd) => {
@@ -279,7 +279,7 @@ test("une commande verte sur la base mais bavarde n'est pas prise pour un rouge"
   assert.equal(sortie.status, 1, sortie.stdout + sortie.stderr);
   const lot = JSON.parse(readFileSync(tasklist, "utf8"));
   assert.equal(lot.steps[0].contre_preuve.exit, 0);
-  assert.match(griefsDuLivrable(lot, racine, tasklist).join("\n"), /S1 : la contre-preuve passe sans le code de la step/);
+  assert.match(griefsDuLivrable(lot, racine, tasklist).join("\n"), /S1: the counter-proof passes without the step's code/);
 });
 
 test("une commande coupee par un signal n'est pas une contre-preuve", () => {
@@ -287,7 +287,7 @@ test("une commande coupee par un signal n'est pas une contre-preuve", () => {
   avecCommande(tasklist, "kill -TERM $$");
   const sortie = contrePreuveDe(racine, tasklist);
   assert.equal(sortie.status, 2, sortie.stdout + sortie.stderr);
-  assert.match(sortie.stdout, /coupée par SIGTERM/);
+  assert.match(sortie.stdout, /cut by SIGTERM/);
   assert.equal(JSON.parse(readFileSync(tasklist, "utf8")).steps[0].contre_preuve, undefined);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), "export const heures = () => 8;\n");
 });
@@ -308,7 +308,7 @@ test("changer la commande d'une step apres sa contre-preuve la rend caduque", ()
   lot.steps[0].cmd = "node --test heures.test.mjs";
   lot.steps[0].contre_preuve.empreinte = empreinteDeLaStep(lot.steps[0], racine);
   lot.steps[0].cmd = "true";
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 a bougé depuis sa contre-preuve/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 moved since its counter-proof/);
 });
 
 test("une contre-preuve interrompue sans restauration se restaure au prochain appel du juge", () => {
@@ -317,7 +317,7 @@ test("une contre-preuve interrompue sans restauration se restaure au prochain ap
   writeFileSync(sauvegarde, JSON.stringify([{ chemin: join(racine, "heures.mjs"), actuel: Buffer.from("export const heures = () => 8;\n").toString("base64") }]));
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 10;\n");
   const sortie = spawnSync(process.execPath, [SCRIPT, tasklist], { cwd: racine, encoding: "utf8", env: HORS_DU_LANCEUR });
-  assert.match(sortie.stdout, /restauré après une contre-preuve interrompue : .*heures\.mjs/);
+  assert.match(sortie.stdout, /restored after an interrupted counter-proof: .*heures\.mjs/);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), "export const heures = () => 8;\n");
   assert.equal(existsSync(sauvegarde), false);
 });
@@ -329,11 +329,11 @@ test("une contre-preuve encore en cours dans un autre processus n'est restaurée
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 10;\n");
   writeFileSync(sauvegarde, JSON.stringify({ pid: process.pid, fichiers }));
   const enCours = etat(racine, tasklist, "--prochaine");
-  assert.doesNotMatch(enCours.stdout, /restauré/);
+  assert.doesNotMatch(enCours.stdout, /restored/);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), "export const heures = () => 10;\n");
   assert.equal(existsSync(sauvegarde), true);
   writeFileSync(sauvegarde, JSON.stringify({ pid: spawnSync("true").pid, fichiers }));
-  assert.match(etat(racine, tasklist, "--prochaine").stdout, /restauré après une contre-preuve interrompue : .*heures\.mjs/);
+  assert.match(etat(racine, tasklist, "--prochaine").stdout, /restored after an interrupted counter-proof: .*heures\.mjs/);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), "export const heures = () => 8;\n");
   assert.equal(existsSync(sauvegarde), false);
 });
@@ -345,17 +345,17 @@ test("une step gelee sous la v2, sans etat d'avant, reste jugee sans contre-preu
   delete lot.steps[0].avant;
   assert.deepEqual(griefsDuLivrable(lot, racine), []);
   lot.steps[0].avant = { "heures.mjs": null };
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 sans contre-preuve/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 without counter-proof/);
 });
 
 test("une step verte sans contre-preuve, ou modifiee depuis, empeche le LIVRÉ", () => {
   const racine = depot();
   const lot = lotVert(racine);
   delete lot.steps[0].contre_preuve;
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 sans contre-preuve/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 without counter-proof/);
   const relance = lotVert(racine);
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 9;\n");
-  assert.match(griefsDuLivrable(relance, racine).join("\n"), /S1 a bougé depuis sa contre-preuve/);
+  assert.match(griefsDuLivrable(relance, racine).join("\n"), /S1 moved since its counter-proof/);
 });
 
 test("en refactor, la contre-preuve passe sur la base : le test fige l'existant", () => {
@@ -363,7 +363,7 @@ test("en refactor, la contre-preuve passe sur la base : le test fige l'existant"
   const lot = lotVert(racine, "refactor");
   assert.deepEqual(griefsDuLivrable(lot, racine), []);
   lot.steps[0].contre_preuve.exit = 1;
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 : la contre-preuve rougit sur la base/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1: the counter-proof fails on the base/);
 });
 
 test("une step MONEY porte un test de proprietes et un breaker CLEAR sur la step", () => {
@@ -372,18 +372,18 @@ test("une step MONEY porte un test de proprietes et un breaker CLEAR sur la step
   const step = lot.steps[0];
   step.risques = ["MONEY"];
   const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /S1 MONEY sans test de propriétés/);
-  assert.match(griefs, /S1 MONEY sans breaker CLEAR sur la step/);
+  assert.match(griefs, /S1 MONEY without a property test/);
+  assert.match(griefs, /S1 MONEY without a breaker CLEAR on the step/);
   writeFileSync(join(racine, "heures.prop.test.mjs"), "test('somme', () => {});\n");
   step.proprietes = "heures.prop.test.mjs :: somme";
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /heures\.prop\.test\.mjs ne contient aucune propriété/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /heures\.prop\.test\.mjs contains no property/);
   writeFileSync(join(racine, "heures.prop.test.mjs"), "import fc from 'fast-check';\ntest('somme', () => fc.assert(fc.property(fc.nat(), (n) => n >= 0)));\n");
   step.contre_preuve.empreinte = empreinteDeLaStep(step, racine);
   step.breaker = { status: "CLEAR", empreinte: empreinteDeLaStep(step, racine) };
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
   assert.deepEqual(griefsDuLivrable(lot, racine), []);
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 7;\n");
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 a bougé depuis le CLEAR de son breaker/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 moved since its breaker's CLEAR/);
 });
 
 test("une step SECURITY ou TENANT exige son breaker, pas de test de proprietes", () => {
@@ -391,8 +391,8 @@ test("une step SECURITY ou TENANT exige son breaker, pas de test de proprietes",
   const lot = lotVert(racine);
   lot.steps[0].risques = ["TENANT"];
   const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /S1 TENANT sans breaker CLEAR sur la step/);
-  assert.doesNotMatch(griefs, /propriétés/);
+  assert.match(griefs, /S1 TENANT without a breaker CLEAR on the step/);
+  assert.doesNotMatch(griefs, /property/);
 });
 
 test("--empreinte suivi d'une step imprime l'empreinte de la step", () => {
@@ -410,7 +410,7 @@ test("le juge se joue dans le dépôt que nomme la task list, même lancé depui
   writeFileSync(tasklist, JSON.stringify({ ...lotVert(racine), depot: basename(racine) }));
   assert.equal(etat(dirname(racine), tasklist).stdout, "LIVRABLE\n");
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 9;\n");
-  assert.match(etat(dirname(racine), tasklist).stdout, /S1 a bougé depuis sa contre-preuve/);
+  assert.match(etat(dirname(racine), tasklist).stdout, /S1 moved since its counter-proof/);
 });
 
 test("un lot vert, audité, CLEAR sur son empreinte actuelle est livrable", () => {
@@ -424,7 +424,7 @@ test("une step sans preuve ou pas verte empêche le LIVRÉ", () => {
   lot.steps.push({ id: "S2", test: "heures.test.mjs :: autre", prod: [], etat: "rouge", sha_test: null, preuve: null });
   lot.steps[0].preuve = null;
   const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /S1 vert sans preuve/);
+  assert.match(griefs, /S1 vert without evidence/);
   assert.match(griefs, /S2 rouge/);
 });
 
@@ -432,37 +432,37 @@ test("un test modifié après son gel empêche le LIVRÉ", () => {
   const racine = depot();
   const lot = lotVert(racine);
   writeFileSync(join(racine, "heures.test.mjs"), "test('pause', () => { /* assoupli */ });\n");
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 : le test a bougé depuis son gel/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1: the test moved since its freeze/);
 });
 
 test("le CLEAR du breaker ne vaut que pour l'état du lot qu'il a jugé", () => {
   const racine = depot();
   const lot = lotVert(racine);
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 10;\n");
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /le lot a bougé depuis le jugement du breaker/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /the batch moved since the breaker's judgement/);
   lot.final.breaker.status = "COUNTEREXAMPLE";
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /breaker sans CLEAR/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /breaker without CLEAR/);
 });
 
 test("sans audit mesuré, pas de LIVRÉ", () => {
   const racine = depot();
   const lot = lotVert(racine);
   lot.final.audit = { shortstat: "1 file changed" };
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /audit incomplet : duplications, jumelles, familles/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /incomplete audit: duplications, jumelles, familles/);
 });
 
 test("un audit sans la traque des défauts de la même famille dans l'application n'est pas livrable", () => {
   const racine = depot();
   const lot = lotVert(racine);
   delete lot.final.audit.familles;
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /audit incomplet : familles$/m);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /incomplete audit: familles$/m);
 });
 
 test("un audit sans le verdict de ce que le lot laisse sans lecteur n'est pas livrable", () => {
   const racine = depot();
   const lot = lotVert(racine);
   delete lot.final.audit.orphelins;
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /audit incomplet : orphelins$/m);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /incomplete audit: orphelins$/m);
 });
 
 test("une fonction exportée que la step fait naître exige une spec qui l'appelle, au-delà du test du lecteur", () => {
@@ -473,10 +473,10 @@ test("une fonction exportée que la step fait naître exige une spec qui l'appel
   );
   const lot = lotVert(racine);
   const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /S1 : fonction neuve pauseDuJour \(heures\.mjs\) sans spec qui l'appelle/);
-  assert.match(griefs, /S1 : fonction neuve Planning \(heures\.mjs\)/);
-  assert.match(griefs, /S1 : fonction neuve ecart \(heures\.mjs\)/);
-  assert.doesNotMatch(griefs, /SEUIL|neuve heures /);
+  assert.match(griefs, /S1: new function pauseDuJour \(heures\.mjs\) without a spec that calls it/);
+  assert.match(griefs, /S1: new function Planning \(heures\.mjs\)/);
+  assert.match(griefs, /S1: new function ecart \(heures\.mjs\)/);
+  assert.doesNotMatch(griefs, /SEUIL|function heures /);
   writeFileSync(join(racine, "pause.test.mjs"), "test('pauseDuJour · jour vide', () => { pauseDuJour(); new Planning(); ecart(1); });\n");
   lot.carte.tests.push("pause.test.mjs");
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
@@ -497,8 +497,8 @@ test("un audit et un breaker encore nuls se jugent en griefs, sans planter", () 
   const lot = lotVert(racine);
   lot.final = { audit: null, breaker: null };
   const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /audit incomplet : shortstat, duplications, jumelles, familles/);
-  assert.match(griefs, /breaker sans CLEAR/);
+  assert.match(griefs, /incomplete audit: shortstat, duplications, jumelles, familles/);
+  assert.match(griefs, /breaker without CLEAR/);
 });
 
 for (const mode of ["feature", "bug"]) {
@@ -508,8 +508,8 @@ for (const mode of ["feature", "bug"]) {
     lot.contrat.valide = null;
     lot.contrat.critique = null;
     const griefs = griefsDuLivrable(lot, racine).join("\n");
-    assert.match(griefs, /contrat non validé par l'humain/);
-    assert.match(griefs, /contrat non critiqué/);
+    assert.match(griefs, /contract not validated by the human/);
+    assert.match(griefs, /contract not criticised/);
     lot.contrat.valide = "Tim, 2026-10-27 : « ok »";
     lot.contrat.critique = { status: "CLEAR" };
     assert.deepEqual(griefsDuLivrable(lot, racine), []);
@@ -523,13 +523,13 @@ test("un COUNTEREXAMPLE au plafond se ferme par l'arbitrage cité de l'humain, j
   lot.final.breaker.status = "COUNTEREXAMPLE";
   lot.final.passes = 3;
   const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /contrat non critiqué CLEAR/);
-  assert.match(griefs, /breaker sans CLEAR/);
+  assert.match(griefs, /contract not criticised CLEAR/);
+  assert.match(griefs, /breaker without CLEAR/);
   lot.contrat.critique.arbitrage = "Tim, 2026-11-21 : « on garde 09h refusé »";
   lot.final.breaker.arbitrage = "Tim, 2026-11-21 : « la découpe tient »";
   assert.deepEqual(griefsDuLivrable(lot, racine), []);
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 10;\n");
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /le lot a bougé depuis le jugement du breaker/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /the batch moved since the breaker's judgement/);
 });
 
 test("un arbitrage ne ferme la critique qu'au plafond, sur un COUNTEREXAMPLE rendu, jamais sans passe ni dès la première", () => {
@@ -538,12 +538,12 @@ test("un arbitrage ne ferme la critique qu'au plafond, sur un COUNTEREXAMPLE ren
   for (const critique of [{ arbitrage }, { status: "BLOCK", passes: 2, arbitrage }, { status: "COUNTEREXAMPLE", passes: 1, arbitrage }, { status: "COUNTEREXAMPLE", passes: 2, arbitrage: "  " }]) {
     const lot = lotVert(racine, "bug");
     lot.contrat.critique = critique;
-    assert.match(griefsDuLivrable(lot, racine).join("\n"), /contrat non critiqué/, JSON.stringify(critique));
+    assert.match(griefsDuLivrable(lot, racine).join("\n"), /contract not criticised/, JSON.stringify(critique));
   }
   const lot = lotVert(racine, "bug");
   lot.final.breaker = { ...lot.final.breaker, status: "COUNTEREXAMPLE", arbitrage };
   lot.final.passes = 2;
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /breaker sans CLEAR/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /breaker without CLEAR/);
   lot.final.passes = 3;
   assert.deepEqual(griefsDuLivrable(lot, racine), []);
 });
@@ -552,7 +552,7 @@ test("un contrat encore nul se juge en griefs, sans planter", () => {
   const racine = depot();
   const lot = lotVert(racine, "bug");
   lot.contrat = null;
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /contrat non validé par l'humain/);
+  assert.match(griefsDuLivrable(lot, racine).join("\n"), /contract not validated by the human/);
 });
 
 test("un refactor fige l'existant sans barrière de contrat", () => {
@@ -571,7 +571,7 @@ test("le juge tient sans git, l'empreinte d'un fichier étant celle de git hash-
   const sansGit = spawnSync(process.execPath, [script, chemin], { cwd: racine, encoding: "utf8", env: { PATH: "" } });
   assert.equal(sansGit.stdout, "LIVRABLE\n", sansGit.stderr);
   const gel = spawnSync(process.execPath, [script, chemin, "--gel", "S1"], { cwd: racine, encoding: "utf8", env: { PATH: "" } });
-  assert.match(gel.stdout, /S1 gelé : sha_test [0-9a-f]{40}, état d'avant de 1 fichier/, gel.stderr);
+  assert.match(gel.stdout, /S1 frozen: sha_test [0-9a-f]{40}, before-state of 1 file/, gel.stderr);
   assert.equal(JSON.parse(readFileSync(chemin, "utf8")).steps[0].sha_test, empreinteDe(racine, "heures.test.mjs"));
 });
 
@@ -589,4 +589,21 @@ test("la ligne de commande imprime l'empreinte, et sort en 1 sur un lot non livr
   const refus = spawnSync(process.execPath, [script, chemin], { cwd: racine, encoding: "utf8" });
   assert.equal(refus.status, 1);
   assert.match(refus.stdout, /S1 rouge/);
+});
+
+test("une task list sans le suffixe .tasklist.json est refusée, en nommant le nom qui passe", () => {
+  const racine = depot();
+  const chemin = join(racine, "pause.json");
+  writeFileSync(chemin, JSON.stringify(lotVert(racine)));
+  const script = fileURLToPath(new URL("./etat-du-lot.mjs", import.meta.url));
+  for (const option of [[], ["--prochaine"], ["--gel", "S1"]]) {
+    const refus = spawnSync(process.execPath, [script, chemin, ...option], { cwd: racine, encoding: "utf8" });
+    assert.deepEqual(
+      { code: refus.status, sortie: refus.stdout },
+      { code: 2, sortie: `${chemin}: a task list is named <slug>.tasklist.json, the only name the hooks recognise: rename it to ${join(racine, "pause.tasklist.json")}\n` },
+      option.join(" "),
+    );
+  }
+  const sansJson = spawnSync(process.execPath, [script, join(racine, "pause.tasklist")], { cwd: racine, encoding: "utf8" });
+  assert.match(sansJson.stdout, /rename it to \S*\/pause\.tasklist\.json\n$/);
 });
