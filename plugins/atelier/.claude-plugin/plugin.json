@@ -1,6 +1,6 @@
 {
   "name": "atelier",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "Méthode de livraison prouvée (skills livrer, cartographier et publier), agent breaker en lecture seule, gardes du shell, de la réponse et de reprise, skills ranger et memoire, skills GitNexus.",
   "author": { "name": "Tim Moyence" },
   "repository": "https://github.com/TimMoyence/outillage-claude",

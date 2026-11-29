@@ -22,7 +22,7 @@ const depotLivre = () => {
     contrat: { valide: "Tim : « ok »", critique: { status: "CLEAR" } },
     carte: { prod: ["a.mjs"], tests: ["a.test.mjs"] },
     steps: [{ id: "S1", test: "a.test.mjs :: a", prod: ["a.mjs"], etat: "vert", sha_test: shaTest, preuve: "ROUGE · VERT EXIT=0" }],
-    final: { audit: { shortstat: "1 file", duplications: "0", jumelles: "aucune", familles: "aucune autre occurrence" }, breaker: { status: "CLEAR" } },
+    final: { audit: { shortstat: "1 file", duplications: "0", jumelles: "aucune", familles: "aucune autre occurrence", orphelins: "SANS_LECTEUR=0" }, breaker: { status: "CLEAR" } },
   };
   lot.steps[0].contre_preuve = { exit: 1, cause: "assertion", empreinte: empreinteDeLaStep(lot.steps[0], racine) };
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
@@ -197,8 +197,9 @@ test("tout tour qui a ecrit du code rappelle l'audit, sans exiger de commit", ()
     /front et back/,
     /routes précisément typés/,
     /duplications sémantiques/,
-    /normalisation de l'AST/,
+    /`node \/\S+\/skills\/livrer\/scripts\/formes\.mjs <base>`/,
     /calculs et leurs gardes/,
+    /ce que le lot laisse sans lecteur par `node \/\S+\/skills\/livrer\/scripts\/sans-lecteur\.mjs <base>` et supprime-le/,
     /cas limites des fonctions nouvelles/,
     /contrôles pertinents/,
     /limites restantes/,
@@ -207,7 +208,7 @@ test("tout tour qui a ecrit du code rappelle l'audit, sans exiger de commit", ()
   ])
     assert.match(rappel, etape);
   assert.doesNotMatch(rappel, /pnpm dup:ast/);
-  assert.match(rappelDeCloture(["/depot/apps/api/src/a.ts"], true), /`pnpm dup:ast`/);
+  assert.match(rappelDeCloture(["/depot/apps/api/src/a.ts"], true), /`pnpm dup:ast` puis `node \/\S+\/formes\.mjs <base>`/);
 });
 
 test("ni une lecture ni une ecriture hors code ne rappellent l'audit", () => {
@@ -321,14 +322,18 @@ test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un L
   assert.equal(fin().status, 0);
 });
 
-test("un LIVRÉ accepté supprime sa task list, un LIVRÉ refusé la garde", () => {
+test("un LIVRÉ accepté supprime sa task list et ses états d'avant, un LIVRÉ refusé les garde", () => {
   const { racine, tasklist, transcription } = depotLivre();
+  mkdirSync(`${tasklist}.avant`);
+  writeFileSync(join(`${tasklist}.avant`, "0".repeat(64)), "export const a = 0;\n");
   const fin = (message) =>
     finDeTour({ session_id: `test-${randomUUID()}`, cwd: racine, transcript_path: transcription, last_assistant_message: message }, { CLAUDE_PROJECT_DIR: racine });
   assert.equal(fin(`${RAPPORT_LIVRE}\n\nOn commite ?`).status, 2);
   assert.equal(existsSync(tasklist), true);
+  assert.equal(existsSync(`${tasklist}.avant`), true);
   assert.equal(fin(RAPPORT_LIVRE).status, 0);
   assert.equal(existsSync(tasklist), false);
+  assert.equal(existsSync(`${tasklist}.avant`), false);
 });
 
 test("une relance apres refus juge encore le LIVRÉ et supprime sa task list s'il est livrable", () => {

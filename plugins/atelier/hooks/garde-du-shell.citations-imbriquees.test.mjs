@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { depotGit, jugeDepuis } from "./essais-de-la-garde.mjs";
-import { dossierDeLaCommande, masquer, reecritureDuShell } from "./garde-du-shell.mjs";
+import { depotGit, jugeDepuis, reecritureDuShell } from "./essais-de-la-garde.mjs";
+import { dossierDeLaCommande, masquer } from "./garde-du-shell.mjs";
 
 const APOSTROPHE =
   "une apostrophe dans `\"${…}\"` se lit autrement sous bash, qui y protège `}` et `\"`, que sous zsh, qui la laisse littérale : la garde ne sait plus où ferme la valeur. Sors la valeur des guillemets (`${v:-'a}b'}`), ou échappe le caractère (`\"${v:-a\\}b}\"`).";

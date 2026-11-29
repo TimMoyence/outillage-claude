@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { griefsDuLivrable, lotsDe, racineDuLot } from "../skills/livrer/scripts/etat-du-lot.mjs";
+import { griefsDuLivrable, lotsDe, racineDuLot, supprimerLaTasklist } from "../skills/livrer/scripts/etat-du-lot.mjs";
 import { depotDe } from "./depots.mjs";
 import { annonceLivre, annonceUnVerdict, ETIQUETTE_DE_LA_GARDE, fichiersDuTour, livrerEnCours, tasklistsDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
+import { lanceDirectement } from "./lancement.mjs";
 import { HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
 
 const CITATIONS = [/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[`~]*[ \t]*$/gm, /```[\s\S]*?```/g,/`[^`\n]*`/g, /"[^"\n]*"/g, /^>.*$/gm];
@@ -134,7 +135,7 @@ export const refusDuLivre = (message, racine, transcription) => {
   if (chemins.length === 0)
     return "LIVRÉ sans task list : aucune task list écrite ou jugée par `etat-du-lot.mjs` dans cette session. Le travail continue jusqu'à LIVRABLE.";
   const griefs = chemins.flatMap((chemin) =>
-    lotsDe(chemin).flatMap((lot) => griefsDuLivrable(lot, racineDuLot(lot, chemin, racine)).map((grief) => `${lot.lot} · ${grief}`)),
+    lotsDe(chemin).flatMap((lot) => griefsDuLivrable(lot, racineDuLot(lot, chemin, racine), chemin).map((grief) => `${lot.lot} · ${grief}`)),
   );
   return griefs.length === 0 ? null : `LIVRÉ refusé, la task list ne le porte pas : ${griefs.join(" ; ")}. Le travail continue jusqu'à LIVRABLE.`;
 };
@@ -149,9 +150,10 @@ const rapportManquant = (ecrits, message) =>
 
 export const rappelDeCloture = (ecrits, dupAst) => {
   if (!ecritDuCode(ecrits)) return null;
-  const duplication = dupAst ? "par `pnpm dup:ast`" : "si nécessaire par normalisation de l'AST";
+  const script = (nom) => `\`node ${fileURLToPath(new URL(`../skills/livrer/scripts/${nom}.mjs`, import.meta.url))} <base>\``;
+  const duplication = dupAst ? `par \`pnpm dup:ast\` puis ${script("formes")}` : `par ${script("formes")}`;
   return (
-    `Avant de clôturer, audite et revalide le code produit : fonctionnalités terminées, simplicité KISS/DRY, responsabilités claires, logique métier unique entre front et back et échanges par routes précisément typés. Recherche les duplications sémantiques, au-delà du texte ${duplication} ; centralise les calculs et leurs gardes, refactorise utilement et vérifie les comportements visibles ainsi que les cas limites des fonctions nouvelles. Corrige les écarts, relance les contrôles pertinents et signale les limites restantes ; supprime uniquement les task lists entièrement terminées lorsque la validation est acquise. Ce rappel n'exige ni commit ni push.`
+    `Avant de clôturer, audite et revalide le code produit : fonctionnalités terminées, simplicité KISS/DRY, responsabilités claires, logique métier unique entre front et back et échanges par routes précisément typés. Recherche les duplications sémantiques, au-delà du texte ${duplication} ; centralise les calculs et leurs gardes, cherche ce que le lot laisse sans lecteur par ${script("sans-lecteur")} et supprime-le, refactorise utilement et vérifie les comportements visibles ainsi que les cas limites des fonctions nouvelles. Corrige les écarts, relance les contrôles pertinents et signale les limites restantes ; supprime uniquement les task lists entièrement terminées lorsque la validation est acquise. Ce rappel n'exige ni commit ni push.`
   );
 };
 
@@ -186,7 +188,7 @@ function juger() {
     };
     const refus = [...(dejaRefusee ? [] : refusDeLaProse()), refusDuLivre(message, depot, transcription)].filter((raison) => raison !== null);
     if (refus.length === 0) {
-      if (annonceLivre(message)) tasklistsDeLaSession(transcription, depot).forEach((livree) => rmSync(livree, { force: true }));
+      if (annonceLivre(message)) tasklistsDeLaSession(transcription, depot).forEach(supprimerLaTasklist);
       return;
     }
     writeFileSync(fichier, "");
@@ -197,6 +199,6 @@ function juger() {
   }
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (lanceDirectement(import.meta.url)) {
   juger();
 }

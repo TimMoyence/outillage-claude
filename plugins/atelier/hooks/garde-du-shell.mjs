@@ -3,11 +3,11 @@ import { spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { PROFIL_GENERIQUE, depotDe } from "./depots.mjs";
 import { derniereDemande, transcriptionDe } from "./fichiers-du-tour.mjs";
+import { lanceDirectement } from "./lancement.mjs";
 import { HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
 
 const de = (humain) => (/^[aeiouyàâäéèêëîïôöùûü]/iu.test(humain) ? `d'${humain}` : `de ${humain}`);
@@ -199,15 +199,18 @@ const segmentsDe = (commande, { masque, corps } = lireLaCommande(commande)) => {
   return segments.filter((segment) => segment.mots.length > 0).flatMap((segment) => [...substitutionsDe(commande, corps, segment), segment]);
 };
 
-const PRECOMMANDES = new Set(["rtk", "proxy", "time", "env", "nice", "command", "builtin", "noglob", "exec", "do", "then", "else", "elif", "if", "while", "until", "!", "{"]);
+const PRECOMMANDES = new Set(["rtk", "proxy", "env", "nice", "command", "builtin", "noglob", "exec", "do", "then", "else", "elif", "if", "while", "until", "!", "{"]);
 const ENVELOPPES = new Map([
   ["caffeinate", { aValeur: new Set(["-t", "-w"]), positionnels: 0 }],
   ["nohup", { aValeur: new Set(), positionnels: 0 }],
+  ["time", { aValeur: new Set(["-o", "--output", "-f", "--format"]), positionnels: 0 }],
   ["timeout", { aValeur: new Set(["-s", "--signal", "-k", "--kill-after"]), positionnels: 1 }],
   ["gtimeout", { aValeur: new Set(["-s", "--signal", "-k", "--kill-after"]), positionnels: 1 }],
 ]);
 const REDIRECTION = /^(\d*|&)(>>?|<)/;
 const OPERATEUR_DE_REDIRECTION = /^(\d*|&)(>>?|<)&?$/;
+
+const nomNu = (valeur) => (valeur.startsWith("/") ? basename(valeur) : valeur);
 
 const declareUneFonction = (mots) => mots[0]?.valeur === "function";
 
@@ -217,11 +220,11 @@ const lireCommande = (entree) => {
   const mots = sansDeclaration(entree);
   let rang = 0;
   const affectations = [];
-  while (rang < mots.length && (PRECOMMANDES.has(mots[rang].valeur) || /^[A-Za-z_]\w*=/.test(mots[rang].masque))) {
-    if (!PRECOMMANDES.has(mots[rang].valeur)) affectations.push(mots[rang].masque.split("=")[0]);
+  while (rang < mots.length && (PRECOMMANDES.has(nomNu(mots[rang].valeur)) || /^[A-Za-z_]\w*=/.test(mots[rang].masque))) {
+    if (!PRECOMMANDES.has(nomNu(mots[rang].valeur))) affectations.push(mots[rang].masque.split("=")[0]);
     rang += 1;
   }
-  const enveloppe = ENVELOPPES.get(mots[rang]?.valeur);
+  const enveloppe = ENVELOPPES.get(nomNu(mots[rang]?.valeur ?? ""));
   if (enveloppe !== undefined) {
     let suite = rang + 1;
     while (suite < mots.length && mots[suite].valeur.startsWith("-")) suite += enveloppe.aValeur.has(mots[suite].valeur) ? 2 : 1;
@@ -1071,6 +1074,7 @@ const longueParNature = (commande) => {
   const git = lireGit(commande);
   if (git !== null) return ["push", "commit"].includes(git.verbe);
   const [premier = "", second] = commande.valeurs;
+  if (commande.nom === "gitnexus") return premier === "analyze";
   if (commande.nom === "node") return premier.includes("gitnexus") && second === "analyze";
   if (commande.nom === "bash") return premier.endsWith("e2e-navigateur.sh");
   return lirePnpm(commande)?.script === "e2e";
@@ -1167,18 +1171,42 @@ const ecritureDuSegment = (lue) => {
 };
 
 export const dossierDeLaCommande = (commande, cwd) => {
-  const premier = segmentsDe(commande).find((segment) => !segment.horsChaine);
+  const premier = segmentsDe(commande).find((segment) => !segment.horsChaine && lireCommande(segment.mots).nom !== "set");
   const lue = premier === undefined ? null : lireCommande(premier.mots);
   return lue?.nom === "cd" ? (cibleDuCd(lue.valeurs, cwd) ?? cwd) : cwd;
 };
 
-export const reecritureDuShell = (commande) => {
+const reecritureDuGrep = (commande) => {
   const remplacements = segmentsDe(commande)
     .filter((segment) => lireGit(lireCommande(segment.mots))?.verbe === "grep" && /\\b/.test(segment.texte) && !/\\[<>]/.test(segment.texte))
     .flatMap((segment) => segment.mots.map((mot) => ({ ...mot, perl: EN_PERL(mot.masque) })).filter(({ perl }) => perl !== null));
   if (remplacements.length === 0) return null;
   return remplacements.reduceRight((texte, { debut, masque, perl }) => texte.slice(0, debut) + perl + texte.slice(debut + masque.length), commande);
 };
+
+const segmentsLus = (commande) => avecLesAppels(segmentsDe(sansCorpsDeHeredoc(commande)));
+
+const verdictPipeSansGarde = (commande) => {
+  const segments = segmentsLus(commande);
+  const codeGarde = segmentsAuCodeGarde(segments);
+  return segments.some((segment) => verdictDerriereUnPipe(segment, lireCommande(segment.mots), { codeGarde }) !== null);
+};
+
+export const reecrituresDuShell = (commande) => {
+  const grep = reecritureDuGrep(commande);
+  const texte = grep ?? commande;
+  const pipefail = verdictPipeSansGarde(texte);
+  if (grep === null && !pipefail) return null;
+  return {
+    texte: pipefail ? `set -o pipefail; ${texte}` : texte,
+    raisons: [
+      ...(grep === null ? [] : ["`git grep -E` ignore `\\b`, elle part en `-P`"]),
+      ...(pipefail ? ["un verdict derrière un pipe part sous `set -o pipefail`"] : []),
+    ],
+  };
+};
+
+const PLAFOND_DU_PREMIER_PLAN = 600000;
 
 export const ecritureDuShell = (commande) => {
   const lecture = lireLaCommande(commande);
@@ -1197,22 +1225,24 @@ function juger() {
     const entree = JSON.parse(readFileSync(0, "utf8"));
     if (entree.tool_name !== "Bash") return;
     const brute = String(entree.tool_input?.command ?? "");
-    const reecrite = reecritureDuShell(brute);
-    const commande = reecrite ?? brute;
+    const { texte: commande, raisons } = reecrituresDuShell(brute) ?? { texte: brute, raisons: [] };
     const cwd = entree.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
     const { racine, profil } = depotDe(dossierDeLaCommande(commande, cwd));
+    const enFond = entree.tool_input?.run_in_background === true;
+    const auPremierPlan = enFond && profil.arrierePlanBorne === true && arrierePlanInutile(segmentsLus(commande)) !== null;
     const refus = refusDuShell(commande, {
       racine,
       cwd,
       profil,
-      arrierePlan: entree.tool_input?.run_in_background === true,
+      arrierePlan: enFond && !auPremierPlan,
       demande: derniereDemande(transcriptionDe(entree)),
       humain: reglagesDe().humain,
     });
     if (refus === null) {
-      if (reecrite === null) return;
-      const updatedInput = { ...entree.tool_input, command: reecrite };
-      const additionalContext = `[garde-du-shell] réécrite : \`git grep -E\` ignore \`\\b\`, elle part en \`-P\` : ${reecrite}`;
+      const toutes = [...raisons, ...(auPremierPlan ? ["une commande sous le plafond part au premier plan, avec 600 s de délai"] : [])];
+      if (toutes.length === 0) return;
+      const updatedInput = { ...entree.tool_input, command: commande, ...(auPremierPlan ? { run_in_background: false, timeout: PLAFOND_DU_PREMIER_PLAN } : {}) };
+      const additionalContext = `[garde-du-shell] réécrite : ${toutes.join(" ; ")} : ${commande}`;
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput, additionalContext } }));
       return;
     }
@@ -1223,6 +1253,6 @@ function juger() {
   }
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (lanceDirectement(import.meta.url)) {
   juger();
 }

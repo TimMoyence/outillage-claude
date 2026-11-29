@@ -2,12 +2,12 @@
 
 ## Carte — borner
 
-1. Index GitNexus frais : `status`, sinon `analyze --index-only` en arrière-plan, sans le demander.
+1. Index GitNexus frais : la ligne du graphe que donne le contexte de session ; en retard, sa commande part en arrière-plan, sans le demander ; absente, `gitnexus analyze --index-only --embeddings 0` (sans plafond : au-delà de 50 000 nœuds, le plafond par défaut saute les embeddings), après un `.gitnexusignore` qui réintègre ce que GitNexus écarte d'office et que le dépôt suit : `!fixtures/`, `!__tests__/`, `!__mocks__/`, `!cache/`, `!build/`, `!*.generated.*`. Chaque appel du MCP gitnexus porte `repo`, la racine du dépôt.
 2. **Racines** : un `context` pour situer, un `impact` par racine à modifier, lu à `direct`.
 3. **L'existant** : avant d'écrire un composant, un calcul, un port ou un faux, cherche celui qui existe par le sens, pas seulement par le nom (`query`, `git grep -n -w` du concept, du libellé, de l'`aria-label`, la mesure par forme de la passe finale). Trouvé, il se réutilise avec sa garde ; recopié une fois, il s'extrait.
 4. **Écrivains et consommateurs** de chaque donnée ou composant touché : chacun entre au lot.
-5. **Retrait ou renommage** : `git grep -n -w <nom>`, puis chaque ancienne valeur littérale ; jamais tronqué par `head`.
-6. `risk: UNKNOWN` ou zéro appelant se croise au `grep` avant de conclure.
+5. **Retrait ou renommage** : `findReferences` de l'outil LSP, puis `git grep -n -w <nom>` et chaque ancienne valeur littérale ; jamais tronqué par `head`.
+6. `risk: UNKNOWN`, zéro appelant, ou un type, un composant, un hook, une injection : `findReferences` de l'outil LSP tranche, après un `hover` au même point, parce qu'à froid sa première réponse s'arrête aux fichiers déjà ouverts. Sans LSP, le `grep` croise avant de conclure.
 7. **État de départ** : `git status --short`, les rouges présents dans `base.rouges_connus`, chacun devenant une step, celui d'une voisine compris : son fichier se relit juste avant l'édition.
 
 ## Découpe — la task list JSON

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
+import { lanceDirectement } from "../../../hooks/lancement.mjs";
 import { cheminDe, racineDuLot } from "../../livrer/scripts/etat-du-lot.mjs";
 
 const ATTENDUS = ["autorise", "refuse"];
@@ -46,7 +46,7 @@ export const griefsDeLaCarte = (document, racine) => {
   return [...griefsDesTrous(carte), ...carte.cas.flatMap((cas) => griefsDuCas(cas, carte, racine))];
 };
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (lanceDirectement(import.meta.url)) {
   const chemin = process.argv[2];
   const carte = carteDe(JSON.parse(readFileSync(chemin, "utf8")));
   const griefs = griefsDeLaCarte(carte, racineDuLot(carte, chemin, process.cwd()));

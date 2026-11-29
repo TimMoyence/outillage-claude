@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { posix, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { posix } from "node:path";
+
+import { lanceDirectement } from "../../../hooks/lancement.mjs";
 
 const CODE = /\.(c|m)?(t|j)sx?$/;
 const STYLE = /\.s?css$/;
@@ -229,7 +230,7 @@ export const appliquer = (racine, { deplacements, reecritures }) => {
 const decrire = ({ deplacements, reecritures }) =>
   [...deplacements.map(([ancien, nouveau]) => `${ancien} → ${nouveau}`), ...reecritures.map(({ chemin }) => `réécrit ${chemin}`)].join("\n");
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (lanceDirectement(import.meta.url)) {
   const racine = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout.trim();
   const plan = JSON.parse(readFileSync(process.argv[2], "utf8"));
   const resultat = ranger(racine, plan);

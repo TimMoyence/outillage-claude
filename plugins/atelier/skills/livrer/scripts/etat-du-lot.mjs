@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { depotDe } from "../../../hooks/depots.mjs";
+import { lanceDirectement } from "../../../hooks/lancement.mjs";
 
-const AUDIT = ["shortstat", "duplications", "jumelles", "familles"];
+const AUDIT = ["shortstat", "duplications", "jumelles", "familles", "orphelins"];
 const MODES_A_CONTRAT = ["feature", "bug"];
 const RISQUES_BREAKES = ["MONEY", "SECURITY", "TENANT"];
 const PROPRIETE = /\bfc\.(?:assert|property|asyncProperty)\b|from\s+["'](?:fast-check|@fast-check\/[\w-]+)["']|@given\(/;
@@ -120,15 +120,35 @@ const testsDuLot = (lot, racine) =>
 
 const appelee = (nom, tests) => new RegExp(`(?<![\\w$])${nom.replaceAll("$", "\\$")}(?![\\w$])`).test(tests);
 
-const griefsDesSpecs = (step, tests, racine) =>
+const PREFIXE_DU_BLOB = "blob:";
+
+const dossierDAvant = (tasklist) => `${tasklist}.avant`;
+
+const ranger = (tasklist, contenu) => {
+  const empreinte = createHash("sha256").update(contenu).digest("hex");
+  mkdirSync(dossierDAvant(tasklist), { recursive: true });
+  writeFileSync(join(dossierDAvant(tasklist), empreinte), contenu);
+  return `${PREFIXE_DU_BLOB}${empreinte}`;
+};
+
+const contenuDAvant = (tasklist, avant) =>
+  avant === null
+    ? null
+    : avant.startsWith(PREFIXE_DU_BLOB)
+      ? readFileSync(join(dossierDAvant(tasklist), avant.slice(PREFIXE_DU_BLOB.length)))
+      : Buffer.from(avant, "base64");
+
+export const supprimerLaTasklist = (tasklist) => [tasklist, dossierDAvant(tasklist)].forEach((chemin) => rmSync(chemin, { recursive: true, force: true }));
+
+const griefsDesSpecs = (step, tests, racine, tasklist) =>
   Object.entries(step.avant ?? {}).flatMap(([fichier, avant]) => {
-    const anciennes = fonctionsExportees(avant === null ? "" : Buffer.from(avant, "base64").toString("utf8"));
+    const anciennes = fonctionsExportees(contenuDAvant(tasklist, avant)?.toString("utf8") ?? "");
     return [...fonctionsExportees(contenuDe(racine, fichier))]
       .filter((nom) => !anciennes.has(nom) && !appelee(nom, tests))
       .map((nom) => `${step.id} : fonction neuve ${nom} (${fichier}) sans spec qui l'appelle : une petite spec ferme ses cas limites`);
   });
 
-const griefsDeLaStep = (step, mode, racine, tests) => {
+const griefsDeLaStep = (step, mode, racine, tests, tasklist) => {
   if (step.etat !== "vert") return [`${step.id} ${step.etat ?? "sans état"}`];
   return [
     ...(preuveEcrite(step.preuve) ? [] : [`${step.id} vert sans preuve`]),
@@ -139,7 +159,7 @@ const griefsDeLaStep = (step, mode, racine, tests) => {
         : [`${step.id} : le test a bougé depuis son gel`]),
     ...griefsDeLaContrePreuve(step, mode, racine),
     ...griefsDesRisques(step, racine),
-    ...griefsDesSpecs(step, tests, racine),
+    ...griefsDesSpecs(step, tests, racine, tasklist),
   ];
 };
 
@@ -156,13 +176,28 @@ const griefsDeLaFin = (lot, racine) => {
   ];
 };
 
-export const griefsDuLivrable = (lot, racine) => {
+export const griefsDuLivrable = (lot, racine, tasklist) => {
   const tests = testsDuLot(lot, racine);
   return [
     ...griefsDuContrat(lot),
-    ...((lot.steps ?? []).length === 0 ? ["aucune step"] : lot.steps.flatMap((step) => griefsDeLaStep(step, lot.mode, racine, tests))),
+    ...((lot.steps ?? []).length === 0 ? ["aucune step"] : lot.steps.flatMap((step) => griefsDeLaStep(step, lot.mode, racine, tests, tasklist))),
     ...griefsDeLaFin(lot, racine),
   ];
+};
+
+const stepEnCours = (lot) => (lot.steps ?? []).find((step) => step.etat !== "vert");
+
+export const phaseDuLot = (lot) => {
+  if (griefsDuContrat(lot).length > 0) return "cadrage : contrat à valider puis à critiquer";
+  const prochaine = stepEnCours(lot);
+  if (prochaine) return `boucle · prochaine step ${prochaine.id} ${prochaine.etat ?? "sans état"} : ${prochaine.must ?? ""}`.trim();
+  return "passe finale : audit, breaker, puis le rapport";
+};
+
+export const prochaineDu = (lot) => {
+  const step = stepEnCours(lot);
+  const { avant: _avant, ...sansAvant } = step ?? {};
+  return [`${lot.lot} · ${phaseDuLot(lot)}`, ...(step && griefsDuContrat(lot).length === 0 ? [JSON.stringify(sansAvant, null, 2)] : [])].join("\n");
 };
 
 const documentDe = (chemin) => JSON.parse(readFileSync(chemin, "utf8"));
@@ -178,19 +213,44 @@ export const racineDuLot = (lot, tasklist, dossier) => {
 
 const encode = (chemin) => (existsSync(chemin) ? readFileSync(chemin).toString("base64") : null);
 
-const ecrireOuRetirer = (chemin, contenu) => (contenu === null ? rmSync(chemin, { force: true }) : writeFileSync(chemin, Buffer.from(contenu, "base64")));
+const ecrireOuRetirer = (chemin, contenu) => (contenu === null ? rmSync(chemin, { force: true }) : writeFileSync(chemin, contenu));
+
+const ecrireLeDocument = (tasklist, document) => {
+  for (const step of lotsDuDocument(document).flatMap((lot) => lot.steps ?? []))
+    for (const [fichier, avant] of Object.entries(step.avant ?? {}))
+      if (avant !== null && !avant.startsWith(PREFIXE_DU_BLOB)) step.avant[fichier] = ranger(tasklist, contenuDAvant(tasklist, avant));
+  writeFileSync(tasklist, `${JSON.stringify(document, null, 2)}\n`);
+};
 
 const sauvegardeDe = (tasklist) => `${tasklist}.restauration.json`;
 
+const lireLaSauvegarde = (sauvegarde) => {
+  const lue = JSON.parse(readFileSync(sauvegarde, "utf8"));
+  return Array.isArray(lue) ? { fichiers: lue } : lue;
+};
+
 const restaurer = (sauvegarde) => {
   if (!existsSync(sauvegarde)) return [];
-  const fichiers = JSON.parse(readFileSync(sauvegarde, "utf8"));
-  fichiers.forEach(({ chemin, actuel }) => ecrireOuRetirer(chemin, actuel));
+  const { fichiers } = lireLaSauvegarde(sauvegarde);
+  fichiers.forEach(({ chemin, actuel }) => ecrireOuRetirer(chemin, actuel === null ? null : Buffer.from(actuel, "base64")));
   rmSync(sauvegarde, { force: true });
   return fichiers.map(({ chemin }) => chemin);
 };
 
-const restaurerUneContrePreuveInterrompue = (tasklist) => restaurer(sauvegardeDe(tasklist));
+const vivant = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch (panne) {
+    return panne.code === "EPERM";
+  }
+};
+
+const restaurerUneContrePreuveInterrompue = (tasklist) => {
+  const sauvegarde = sauvegardeDe(tasklist);
+  if (!existsSync(sauvegarde)) return [];
+  const { pid } = lireLaSauvegarde(sauvegarde);
+  return pid !== undefined && vivant(pid) ? [] : restaurer(sauvegarde);
+};
 
 const stepDe = (document, id) => {
   const lot = lotsDuDocument(document).find((candidat) => (candidat.steps ?? []).some((step) => step.id === id));
@@ -204,16 +264,19 @@ const geler = (chemin, id, racine) => {
   const absent = lot.mode === "refactor" ? undefined : (step.prod ?? []).find((fichier) => !existsSync(join(racine, fichier)));
   if (absent) return { sortie: `${id} : ${absent} n'existe pas : un module neuf se gèle par son squelette exporté qui rend une valeur neutre\n`, code: 2 };
   step.sha_test = empreinteDuFichier(racine, cheminDe(step.test));
-  step.avant = Object.fromEntries((step.prod ?? []).map((fichier) => [fichier, encode(join(racine, fichier))]));
-  writeFileSync(chemin, `${JSON.stringify(document, null, 2)}\n`);
+  step.avant = Object.fromEntries(
+    (step.prod ?? []).map((fichier) => [fichier, existsSync(join(racine, fichier)) ? ranger(chemin, readFileSync(join(racine, fichier))) : null]),
+  );
+  ecrireLeDocument(chemin, document);
   return { sortie: `${id} gelé : sha_test ${step.sha_test}, état d'avant de ${Object.keys(step.avant).length} fichier(s)\n`, code: 0 };
 };
 
-const jouerSurLAvant = (racine, step, sauvegarde) => {
+const jouerSurLAvant = (racine, step, tasklist) => {
   const horsDuGel = (step.prod ?? []).find((fichier) => !Object.hasOwn(step.avant, fichier));
   if (horsDuGel) throw new Error(`${horsDuGel} n'est pas dans l'état d'avant de ${step.id} : regèle la step`);
-  const prod = step.prod.map((fichier) => ({ chemin: join(racine, fichier), avant: step.avant[fichier] }));
-  writeFileSync(sauvegarde, JSON.stringify(prod.map(({ chemin }) => ({ chemin, actuel: encode(chemin) }))));
+  const sauvegarde = sauvegardeDe(tasklist);
+  const prod = step.prod.map((fichier) => ({ chemin: join(racine, fichier), avant: contenuDAvant(tasklist, step.avant[fichier]) }));
+  writeFileSync(sauvegarde, JSON.stringify({ pid: process.pid, fichiers: prod.map(({ chemin }) => ({ chemin, actuel: encode(chemin) })) }));
   const journal = join(mkdtempSync(join(tmpdir(), "contre-preuve-")), `${step.id}.log`);
   const sortie = openSync(journal, "w");
   try {
@@ -234,7 +297,7 @@ const contrePreuve = (chemin, id, racine) => {
   if (!step.avant) return { sortie: `${id} n'a pas d'état d'avant : la step se gèle par --gel ${id} avant la production\n`, code: 2 };
   let passage;
   try {
-    passage = jouerSurLAvant(racine, step, sauvegardeDe(chemin));
+    passage = jouerSurLAvant(racine, step, chemin);
   } catch (panne) {
     return { sortie: `${id} contre-preuve impossible : ${panne.message} ; rien n'est touché ni écrit\n`, code: 2 };
   }
@@ -242,7 +305,7 @@ const contrePreuve = (chemin, id, racine) => {
   if (exit === null) return { sortie: `${id} contre-preuve : ${step.cmd} coupée par ${coupure} (journal ${journal}) : elle n'est pas jouée, rien n'est écrit\n`, code: 2 };
   const cause = exit === 0 ? null : causeDuRouge(readFileSync(journal, "utf8"));
   step.contre_preuve = { exit, cause, empreinte: empreinteDeLaStep(step, racine) };
-  writeFileSync(chemin, `${JSON.stringify(document, null, 2)}\n`);
+  ecrireLeDocument(chemin, document);
   const ecart = ecartALAttendu(lot.mode, step.contre_preuve);
   const rouge =
     cause === null ? "" : `, rouge ${{ chargement: "de chargement", assertion: "d'assertion", inconnue: "de cause inconnue : vérifie qu'il vient de l'assertion de la règle" }[cause]}`;
@@ -254,7 +317,7 @@ const empreinteDeLId = (lots, id, racine) => {
   return step ? empreinteDeLaStep(step, racine) : `${id} : aucune step de ce nom`;
 };
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (lanceDirectement(import.meta.url)) {
   const [chemin, option, id] = process.argv.slice(2);
   const racine = racineDuLot(lotsDe(chemin)[0], chemin, process.cwd());
   const restaures = restaurerUneContrePreuveInterrompue(chemin);
@@ -268,8 +331,10 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const lots = lotsDe(chemin);
   if (option === "--empreinte") {
     process.stdout.write(`${id ? empreinteDeLId(lots, id, racine) : lots.map((lot) => empreinteDuLot(lot, racine)).join("\n")}\n`);
+  } else if (option === "--prochaine") {
+    process.stdout.write(`${lots.map(prochaineDu).join("\n")}\n`);
   } else {
-    const griefs = lots.flatMap((lot) => griefsDuLivrable(lot, racine).map((grief) => `${lot.lot} · ${grief}`));
+    const griefs = lots.flatMap((lot) => griefsDuLivrable(lot, racine, chemin).map((grief) => `${lot.lot} · ${grief}`));
     process.stdout.write(griefs.length === 0 ? "LIVRABLE\n" : `${griefs.join("\n")}\n`);
     process.exitCode = griefs.length === 0 ? 0 : 1;
   }

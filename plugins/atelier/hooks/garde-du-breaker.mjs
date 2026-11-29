@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { ecritureDuShell } from "./garde-du-shell.mjs";
+import { lanceDirectement } from "./lancement.mjs";
 
 const BREAKER = /(^|:)breaker$/;
 const OUTILS_QUI_ECRIVENT = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
@@ -33,6 +31,6 @@ function juger() {
   }
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (lanceDirectement(import.meta.url)) {
   juger();
 }

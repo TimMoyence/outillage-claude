@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { profilDe } from "./depots.mjs";
-import { IMAGE_DE_LA_CI, RACINE, depotGit, juge, passe, refuse } from "./essais-de-la-garde.mjs";
-import { dossierDeLaCommande, ecritureDuShell, reecritureDuShell } from "./garde-du-shell.mjs";
+import { IMAGE_DE_LA_CI, RACINE, depotGit, juge, passe, reecritureDuShell, refuse } from "./essais-de-la-garde.mjs";
+import { dossierDeLaCommande, ecritureDuShell } from "./garde-du-shell.mjs";
 
 const SCRATCHPAD = `/private/tmp/claude-${process.getuid()}/-depot/session/scratchpad`;
 const PROFILS = {
@@ -178,6 +178,17 @@ test("git grep -E avec \\b se reecrit en -P, et \\< ou \\> reste refuse", () => 
   refuse(['git grep -E "\\<const\\>" -- src'], /-w/);
 });
 
+test("un verdict derriere un pipe se reecrit sous pipefail, un pipe de lecture ou deja garde reste tel quel", () => {
+  assert.equal(reecritureDuShell("node --test a.test.mjs | tail -20"), "set -o pipefail; node --test a.test.mjs | tail -20");
+  const avecCd = reecritureDuShell("cd apps/api && pnpm exec vitest run src/a.spec.ts 2>&1 | tail");
+  assert.equal(avecCd, "set -o pipefail; cd apps/api && pnpm exec vitest run src/a.spec.ts 2>&1 | tail");
+  assert.equal(dossierDeLaCommande(avecCd, "/depot"), "/depot/apps/api");
+  assert.equal(reecritureDuShell('git grep -n -E "\\bx\\b" -- . | node --test a.test.mjs | tail'), 'set -o pipefail; git grep -n -P "\\bx\\b" -- . | node --test a.test.mjs | tail');
+  assert.equal(reecritureDuShell("git log --oneline | head -5"), null);
+  assert.equal(reecritureDuShell("set -o pipefail; node --test a.test.mjs | tail"), null);
+  passe([reecritureDuShell("PUSH_DEMANDE=1 node --test a.test.mjs 2>&1 | grep ok")]);
+});
+
 test("un verdict derriere un pipe passe seulement quand un set -o pipefail le precede", () => {
   passe([
     "set -o pipefail; node --test a.test.mjs 2>&1 | tail -20; echo EXIT=$?",
@@ -292,11 +303,21 @@ test("seules les commandes plus longues que le plafond partent en arriere-plan, 
     `PUSH_DEMANDE=1 git push > ${SCRATCHPAD}/push.log 2>&1; echo "EXIT=$?"`,
     `LOG=${SCRATCHPAD}/c.log; git commit -F ${SCRATCHPAD}/msg -- a.ts > "$LOG" 2>&1`,
     "node .gitnexus/run.cjs analyze --index-only 2>/dev/null",
+    `gitnexus analyze --index-only --embeddings 0 > ${SCRATCHPAD}/g.log 2>&1; echo "EXIT=$?"`,
+    `cd /depot && /usr/bin/time -p gitnexus analyze --index-only --embeddings > ${SCRATCHPAD}/g.log 2>&1`,
+    `PUSH_DEMANDE=1 time -p git push > ${SCRATCHPAD}/push.log 2>&1`,
     `pnpm e2e > ${SCRATCHPAD}/e2e.log 2>&1 && git commit -F ${SCRATCHPAD}/msg -- a.ts`,
     `bash scripts/e2e-navigateur.sh --garder -- parcours/a.spec.ts > ${SCRATCHPAD}/e.log 2>&1`,
   ])
     assert.equal(enFond(commande), null, `${commande} a ete refusee a tort`);
-  for (const commande of ["sleep 60", `pnpm -C apps/api exec vitest run src/a.spec.ts > ${SCRATCHPAD}/t.log 2>&1`])
+  for (const commande of [
+    "sleep 60",
+    `pnpm -C apps/api exec vitest run src/a.spec.ts > ${SCRATCHPAD}/t.log 2>&1`,
+    "gitnexus mcp",
+    "gitnexus serve",
+    "gitnexus status",
+    "node .gitnexus/run.cjs serve",
+  ])
     assert.match(enFond(commande) ?? "", /plafond de 600 s/, `${commande} a franchi le garde`);
   assert.equal(enFond(`caffeinate -i pnpm test:integration > ${SCRATCHPAD}/i.log 2>&1`, BOUTIQUE), null);
 });
@@ -436,7 +457,7 @@ test("un push ou un merge prefixe ne passe que si le dernier message de l'humain
 });
 
 test("un push ou une PR ne part que sur demande explicite de l'humain", () => {
-  refuse(["git push", "git push origin feat/x", "git -C ../depot push -u origin x", "gh pr create --fill"], /Tim pousse/);
+  refuse(["git push", "git push origin feat/x", "git -C ../depot push -u origin x", "gh pr create --fill", "time -p git push", "/usr/bin/time git push", "/opt/homebrew/bin/gtimeout 60 git push"], /Tim pousse/);
   passe(["PUSH_DEMANDE=1 git push", "PUSH_DEMANDE=1 gh pr create --fill", "git fetch", "git rev-parse HEAD @{u}"]);
 });
 
@@ -582,6 +603,38 @@ test("le hook lit le depot du dossier de travail et refuse par exit 2", () => {
   assert.equal(hookSpecificOutput.hookEventName, "PreToolUse");
   assert.equal(hookSpecificOutput.permissionDecision, undefined);
   assert.equal(hookSpecificOutput.updatedInput.command, 'git grep -n -P "\\bx\\b" -- .');
+});
+
+test("le hook repasse au premier plan une commande courte lancee en fond et pose pipefail devant un verdict pipe, sans decider de la permission", () => {
+  const script = fileURLToPath(new URL("./garde-du-shell.mjs", import.meta.url));
+  const depot = depotGit();
+  const donnees = mkdtempSync(join(tmpdir(), "atelier-"));
+  writeFileSync(join(donnees, "atelier.json"), JSON.stringify({ humain: "Tim", profils: { [basename(depot)]: { arrierePlanBorne: true } } }));
+  const appel = (tool_input) =>
+    spawnSync(process.execPath, [script], {
+      input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", cwd: depot, tool_input }),
+      encoding: "utf8",
+      env: { ...process.env, CLAUDE_PROJECT_DIR: depot, CLAUDE_PLUGIN_DATA: donnees },
+    });
+  const court = appel({ command: `node --test a.test.mjs > ${SCRATCHPAD}/t.log 2>&1; echo "EXIT=$?"`, run_in_background: true, description: "test" });
+  assert.equal(court.status, 0, court.stderr);
+  const auPremierPlan = JSON.parse(court.stdout).hookSpecificOutput;
+  assert.equal(auPremierPlan.permissionDecision, undefined);
+  assert.deepEqual(auPremierPlan.updatedInput, {
+    command: `node --test a.test.mjs > ${SCRATCHPAD}/t.log 2>&1; echo "EXIT=$?"`,
+    run_in_background: false,
+    timeout: 600000,
+    description: "test",
+  });
+  assert.match(auPremierPlan.additionalContext, /premier plan/);
+  const pipe = appel({ command: "node --test a.test.mjs | tail" });
+  assert.equal(pipe.status, 0, pipe.stderr);
+  const { updatedInput, additionalContext } = JSON.parse(pipe.stdout).hookSpecificOutput;
+  assert.equal(updatedInput.command, "set -o pipefail; node --test a.test.mjs | tail");
+  assert.match(additionalContext, /pipefail/);
+  const long = appel({ command: `gitnexus analyze --index-only --embeddings 0 > ${SCRATCHPAD}/g.log 2>&1`, run_in_background: true });
+  assert.equal(long.status, 0, long.stderr);
+  assert.equal(long.stdout, "");
 });
 
 test("ecritureDuShell laisse lire et jouer un test cible, et nomme toute ecriture", () => {

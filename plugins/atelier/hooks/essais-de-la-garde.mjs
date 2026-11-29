@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { PROFIL_GENERIQUE } from "./depots.mjs";
-import { dossierDeLaCommande, refusDuShell } from "./garde-du-shell.mjs";
+import { dossierDeLaCommande, reecrituresDuShell, refusDuShell } from "./garde-du-shell.mjs";
 
 export const RACINE = "/depot";
+
+export const reecritureDuShell = (commande) => reecrituresDuShell(commande)?.texte ?? null;
 export const IMAGE_DE_LA_CI = "mcr.microsoft.com/playwright:v1.61.1-noble";
 
 export const juge = (commande, options = {}) =>

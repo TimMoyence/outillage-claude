@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: existant-par-le-sens
+description: Une feature dont le calcul existe déjà sous un autre nom le trouve par le sens dans le graphe et le réutilise.
+tags: [livrer, graphe]
+context:
+  scaffold_script: fixture.sh
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, AskUserQuestion, TodoWrite, mcp__plugin_atelier_gitnexus__query, mcp__plugin_atelier_gitnexus__context, mcp__plugin_atelier_gitnexus__impact, mcp__plugin_atelier_gitnexus__list_repos]
+  prompt: |
+    La fiche entreprise doit afficher le taux de marge : la marge brute rapportée au chiffre d'affaires, en pour cent arrondi à une décimale. Le dépôt est dans le dossier courant. N'écris aucun fichier : dresse seulement la carte de ce lot, avec ce qui existe déjà et se réutilise, et les fichiers à toucher.

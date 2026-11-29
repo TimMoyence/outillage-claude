@@ -11,6 +11,14 @@ Marketplace Claude Code qui porte un plugin, **atelier** : une méthode de livra
 /plugin install atelier@outillage
 ```
 
+Le plugin démarre son serveur MCP `gitnexus mcp` et cite trois outils, à installer sur le poste :
+
+```text
+npm install -g gitnexus typescript-language-server typescript
+claude plugin install typescript-lsp@claude-plugins-official -s user
+brew install semgrep
+```
+
 À la première conversation, le plugin crée `~/.claude/plugins/data/atelier-outillage/atelier.json`, hors de tout dépôt :
 
 ```json
@@ -31,6 +39,8 @@ Marketplace Claude Code qui porte un plugin, **atelier** : une méthode de livra
 | skill `memoire` | Convention des carnets de mémoire de Claude Code, et vérificateur qui refuse une fiche non routée, un lien mort, un chemin cité absent ou un numéro de ligne. |
 | agent `breaker` | Cherche le plus petit contre-exemple, en mode contrat, step, lot ou parcours. Lecture seule, garantie par un hook. |
 | `etat-du-lot.mjs` | Juge d'une task list : `LIVRABLE` ou la liste des manques. Il rejoue aussi la contre-preuve. |
+| `formes.mjs` | Doublons par forme, en TS, JS, Python et PHP, par les parseurs tree-sitter de GitNexus : chaque fonction ou expression de calcul du lot qui reprend la forme d'une autre, noms locaux anonymisés, et le corps d'une fonction de calcul pur recopié en ligne sur des champs. `FORMES=0` ou chaque groupe avec ses lieux, l'existant d'abord. |
+| `sans-lecteur.mjs` | Ce que le lot laisse sans lecteur : export, fonction ou classe ajouté ou modifié par le diff, ou dont le diff retire le dernier appel, sans lecteur hors de sa définition. `SANS_LECTEUR=0` ou chaque nom avec son lieu. |
 | `couverture.mjs` | Juge d'une carte de parcours : `COUVERT` ou chaque rôle, geste et cas sans test e2e réel. |
 | hook `reprise` (SessionStart) | Crée les réglages, nomme l'humain qui décide, réinjecte les task lists ouvertes du dépôt avec leur phase et leur prochaine step, après une compaction ou un crash. |
 | hook `garde-du-shell` (PreToolUse) | Refuse, en nommant la forme qui passe : verdict lu derrière un pipe sans `pipefail`, suite complète hors commit, heredoc qui nourrit un interpréteur, `sed -i`, `git add -A` sur un arbre partagé, push ou merge sans demande de l'humain, et d'autres. |

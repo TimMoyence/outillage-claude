@@ -26,6 +26,7 @@ Tu fais le travail toi-même : contrat, tests, code, preuves. Le seul agent que 
 | `ETAT <task list> --gel Sn` | fige le test (`sha_test`) et photographie la production d'avant la step (`avant`), juste avant d'écrire le code |
 | `ETAT <task list> --contre-preuve Sn` | rejoue `cmd` sur la production d'avant la step, restaure, écrit `contre_preuve` dans la step |
 | `ETAT <task list> --empreinte [Sn]` | empreinte du lot, ou de la step |
+| `ETAT <task list> --prochaine` | phase du lot et step en cours, sans ses états d'avant : elle se lit ainsi, jamais par le JSON entier |
 
 Chaque phase se lit, en entier, au moment d'y entrer :
 
@@ -34,7 +35,7 @@ Chaque phase se lit, en entier, au moment d'y entrer :
 3. **PASSE FINALE, AUDIT, BREAKER** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/passe-finale.md`. Audit mesuré dans `final.audit`, une passe de breaker sur le delta, plafonnée.
 4. **LIVRÉ** — `ETAT` rend `LIVRABLE`, puis le rapport. La garde de fin de tour rejoue ce juge sur la task list que la session a écrite ou passée à `ETAT`, refuse un `LIVRÉ` qu'il ne porte pas, et supprime la task list d'un `LIVRÉ` accepté.
 
-Après une compaction ou une reprise, le contexte de session liste les task lists ouvertes du dépôt avec leur phase et leur prochaine step : relis la référence de cette phase avant d'agir.
+Après une compaction ou une reprise, le contexte de session liste les task lists ouvertes du dépôt avec leur phase et leur prochaine step : relis la référence de cette phase et `ETAT <task list> --prochaine` avant d'agir.
 
 ## Gestes du shell
 

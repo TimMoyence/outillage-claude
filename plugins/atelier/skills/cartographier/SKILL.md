@@ -14,12 +14,12 @@ Tu dresses la carte des parcours : chaque rôle, sur chaque écran, devant chaqu
 
 ## 1. Recenser la surface, par commande
 
-Chaque entrée porte son `fichier:ligne`, et chaque recensement sa commande avec son compte, jamais un souvenir.
+Chaque entrée porte son `fichier:ligne`, et chaque recensement sa commande avec son compte, jamais un souvenir. Le graphe recense d'abord, le `git grep` le recoupe : chaque appel du MCP gitnexus porte `repo`, la racine du dépôt, sur un index frais (la ligne du graphe du contexte de session). Un écart entre les deux comptes se lit avant d'écrire un cas.
 
 - **Rôles** : chaque combinaison qui change un droit (rôle × type d'entreprise × profil), lue dans la source qui la tient (enum, garde de route, table des droits).
 - **Écrans** : chaque route du front, avec son titre de menu et sa garde.
 - **Gestes** : chaque élément actif de l'écran, états conditionnels compris : bouton, lien, champ saisi, envoi de formulaire, menu, onglet, téléversement, téléchargement. Recense-les par `git grep -n` des formes du framework (`(click)`, `<button`, `routerLink`, `formControlName`, `(ngSubmit)`, `onClick`, `href`), puis lis chaque gabarit : un bouton qui n'apparaît qu'à une condition se recense avec elle.
-- **Routes** : chaque route du back qu'un geste appelle, avec sa garde et ses rôles.
+- **Routes** : chaque route du back qu'un geste appelle, avec sa garde et ses rôles. `route_map` donne chaque route avec les composants qui l'appellent et le fichier qui la sert ; `context` sur le handler donne la garde qu'il traverse.
 - **e2e existants** : chaque titre de test e2e, et ce qu'il joue réellement (lu, pas déduit du titre).
 
 ## 2. Écrire les cas
