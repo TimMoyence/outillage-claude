@@ -340,6 +340,8 @@ test("la base visee ne se devine pas dans compta", () => {
   refuse(["source apps/api/.env && pnpm -C apps/api exec vitest run a.spec.ts"], /never source/, cpt);
   refuse(["POSTGRES_DB=compta_x && pnpm -C apps/api exec vitest run a.spec.ts"], /does not export a lone assignment/, cpt);
   refuse(["DATABASE_URL=postgresql://u:p@h/b pnpm -C apps/api exec prisma migrate deploy"], /URL/, cpt);
+  for (const commande of ["source apps/api/.env && pnpm -C apps/api exec vitest run a.spec.ts", "DATABASE_URL=postgresql://u:p@h/b pnpm -C apps/api exec prisma migrate deploy"])
+    assert.doesNotMatch(juge(commande, cpt), /eval|\$\(/, `${commande} propose une commande assemblee`);
 });
 
 test("un binaire hors du depot ou un tsc sans tsconfig est refuse", () => {

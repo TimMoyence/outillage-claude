@@ -1002,7 +1002,7 @@ const secretAffiche = (segment, commande) => {
 const environnementDeLaBase = (_segment, commande, { profil }) => {
   if (!profil.baseParSession) return null;
   if (["source", "."].includes(commande.nom) && /(^|\/)\.env/.test(commande.valeurs[0] ?? ""))
-    return "never source a `.env`: `apps/api/.env` forces `NODE_ENV=development` and breaks `next build`. Database per session: `eval \"$(bash scripts/test-space.sh env --id <id>)\"`.";
+    return "never source a `.env`: it loads every secret and overrides the session's settings, such as `NODE_ENV`. Pass the session database by its `POSTGRES_*` components, as a prefix of the command.";
   return commande.nom === "" && commande.affectations.some((nom) => /^(POSTGRES_\w+|DATABASE_URL|NODE_ENV)$/.test(nom))
     ? "the shell does not export a lone assignment: the next command targets the default database. `export POSTGRES_DB=… POSTGRES_SHADOW_DB=…;`, or the assignment as a prefix of the command."
     : null;
@@ -1089,7 +1089,7 @@ const refusGlobal = (commande, lecture, segments, ou) => {
     return `heredoc feeding an interpreter. ${EDITION}`;
   if (segments.some((segment) => editeSurPlace(lireCommande(segment.mots)))) return EDITION;
   if (ou.profil.baseParSession && /DATABASE_URL=["']?postgres(ql)?:\/\//.test(commande))
-    return "never a typed database URL: explicit `POSTGRES_*` components, or the session's database with `eval \"$(bash scripts/test-space.sh env --id <batch>)\"`.";
+    return "never a typed database URL: the session database goes by its explicit `POSTGRES_*` components.";
   const cible = redirectionDesPieces(commande, lecture, ou);
   return cible === null
     ? null
