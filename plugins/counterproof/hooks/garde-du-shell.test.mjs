@@ -580,6 +580,7 @@ test("un secret ne finit pas dans la sortie", () => {
     ],
     /secret/,
   );
+  assert.doesNotMatch(juge("cat .env.dev"), /\.env/, "le refus ne montre aucune commande qui lit un .env");
   passe([
     "grep -E '^MAILPIT_WEB_PORT=' .env.dev",
     "cat .env.dev.example",

@@ -992,7 +992,7 @@ const SORTIE_REDIRIGEE = /(^|[\s1])>(?!&)/;
 
 const secretAffiche = (segment, commande) => {
   if (LECTEURS.has(commande.nom) && commande.valeurs.some((valeur) => FICHIER_SECRET.test(valeur) && !valeur.endsWith(".example")))
-    return "never a secret in the output (a token once ended up printed): read a named non-secret key (`grep -E '^MAILPIT_WEB_PORT=' .env.dev`) or the names alone (`cut -d= -f1 .env.dev`).";
+    return "never a secret in the output (a token once ended up printed): read one named non-secret key with an anchored `grep`, or the key names alone with `cut -d= -f1`.";
   const compose = lireCompose(commande);
   return compose?.verbe === "config" && !compose.args.some((arg) => CONFIG_SANS_VALEURS.has(arg)) && !SORTIE_REDIRIGEE.test(masquer(segment.texte))
     ? "never a secret in the output: `docker compose config` prints the interpolated values. The names alone go through `config --services` or `config -q`; the full rendering goes to a scratchpad file, `config > <scratchpad>/compose.yml`, which is not displayed."
