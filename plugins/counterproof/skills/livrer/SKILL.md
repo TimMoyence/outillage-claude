@@ -1,12 +1,12 @@
 ---
 name: livrer
-description: The only path for writing product code. Use as soon as a request changes a behaviour of the application — "add", "fix", "the field should", "the screen must", "bug:", "refactor:", an audit finding, a resumption. Scopes the request through a brainstorm then a validated contract, cuts it into a JSON task list of one behaviour per line, engraves each line with a red test that the counter-proof confirms, has the breaker attack risky steps in the background, audits, then dispatches the final breaker. Never for a plain read, an explanation, a document, an email or tooling.
+description: The only path for writing product code. Use as soon as a request changes a behaviour of the application — "add", "fix", "the field should", "the screen must", "bug:", "refactor:", an audit finding, a resumption. Scopes the request through a brainstorm then a validated contract, cuts it into a JSON task list of one behaviour per line, codes the whole task list, each line engraved with a red test that the counter-proof confirms, audits, then dispatches the final breaker on the whole diff. Never for a plain read, an explanation, a document, an email or tooling.
 argument-hint: "<product reference | bug: symptom | refactor: area>"
 ---
 
 # livrer
 
-You do the work yourself: contract, tests, code, evidence. The only agent you dispatch is `counterproof:breaker`, read-only: on the contract of a feature or a bug, in the background on each risky step, then one final pass on the delta. The counterproof rules of the session context and the repository's `CLAUDE.md` apply. **Read the repository's `.claude/livrer.md` before scoping**: targeted commands, full suite, inventories, task list folder; it overrides this skill. The human who decides is the one the session context names.
+You do the work yourself: contract, tests, code, evidence. The only agent you dispatch is `counterproof:breaker`, read-only, twice: on the contract of a feature or a bug, then on the whole diff once the entire task list is green. No breaker runs between steps. The counterproof rules of the session context and the repository's `CLAUDE.md` apply. **Read the repository's `.claude/livrer.md` before scoping**: targeted commands, full suite, inventories, task list folder; it overrides this skill. The human who decides is the one the session context names.
 
 > The product decides. The test engraves. The counter-proof confirms. The breaker contradicts.
 
@@ -25,13 +25,13 @@ Read it first: `git rev-parse --short HEAD` and `git status --short`.
 | `ETAT <task list>` | judges the batch: `LIVRABLE` or the list of what is missing |
 | `ETAT <task list> --gel Sn` | freezes the test (`sha_test`) and snapshots the production before the step (`avant`), just before writing the code |
 | `ETAT <task list> --contre-preuve Sn` | replays `cmd` on the production from before the step, restores, writes `contre_preuve` into the step |
-| `ETAT <task list> --empreinte [Sn]` | fingerprint of the batch, or of the step |
+| `ETAT <task list> --empreinte` | fingerprint of the batch |
 | `ETAT <task list> --prochaine` | phase of the batch and current step, without its earlier states: read it this way, never through the whole JSON |
 
 Each phase is read in full when entering it:
 
 1. **SCOPE** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/cadrage.md`. A feature or a bug has neither test nor code before `contrat.valide` and a closed `contrat.critique`: the breaker's `CLEAR`, or the human's arbitration quoted at the cap.
-2. **MAP, CUT, LOOP** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/boucle.md`. One task list per session; one step at a time, business red seen, test frozen, counter-proof, step breaker in the background if the step carries a risk.
+2. **MAP, CUT, LOOP** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/boucle.md`. One task list per session, coded whole in one run: one step at a time, business red seen, test frozen, counter-proof, then the next step, with no breaker in between.
 3. **FINAL PASS, AUDIT, BREAKER** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/passe-finale.md`. Audit measured in `final.audit`, one capped breaker pass on the delta.
 4. **DELIVERED** — `ETAT` returns `LIVRABLE`, then the report. The end-of-turn guard replays this judge on the task list the session wrote or passed to `ETAT`, refuses a `Delivered` it does not carry, and deletes the task list of an accepted `Delivered`.
 

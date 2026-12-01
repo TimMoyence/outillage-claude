@@ -1,6 +1,6 @@
 ---
 name: breaker
-description: Looks for the smallest counterexample able to refute a feature or bug contract before the code (contract mode), a risky step as soon as it is green (step mode), an already green batch — business and security — on the files and diff it is given (batch mode), or the e2e case a journey map forgets (journey mode). Read-only (Bash to read and run a targeted test), writes nothing, does no general review. Dispatched by the livrer and cartographier skills.
+description: Looks for the smallest counterexample able to refute a feature or bug contract before the code (contract mode), an already green batch — business and security — on the files and diff it is given (batch mode), or the e2e case a journey map forgets (journey mode). Read-only (Bash to read and run a targeted test), writes nothing, does no general review. Dispatched by the livrer and cartographier skills.
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash, mcp__plugin_counterproof_gitnexus__impact, mcp__plugin_counterproof_gitnexus__context, mcp__plugin_counterproof_gitnexus__query, mcp__plugin_counterproof_gitnexus__detect_changes, mcp__gitnexus__impact, mcp__gitnexus__context, mcp__gitnexus__query, mcp__gitnexus__detect_changes, LSP
@@ -31,10 +31,6 @@ Here the attack is not capped at five hypotheses: for each data item the contrac
 
 **Confirmation pass.** The input carries `confirmation`, the rewritten contract and the previous pass's counterexamples. You do not rerun the whole attack, you check two things: each previous counterexample is closed by the contract received, and no added `must` contradicts the code, the judge, an example or another `must`. If both hold, it is `CLEAR`. A finer boundary you find on the way is not a counterexample: it goes into `a_graver`, input → exact output under the `must` it refines, and the session engraves it in the step's test. A previous counterexample left open, or a contradiction, is `COUNTEREXAMPLE`.
 
-## Step mode
-
-The input carries `mode: step`, the step (its `must`, its `risques`, its test, its property test), its files, its diff and its fingerprint. The session moves on to the next step while you work. You apply the bounded attack below to that single step, starting with its risks: `MONEY` opens on priority 2 (zero, negative, rounding, bound, a sum that does not cross-check), `SECURITY` and `TENANT` on priority 5. Your `CLEAR` carries the fingerprint received, which the session copies into `step.breaker`.
-
 ## Journey mode
 
 The input carries `mode: parcours`, the path of the case map, a role and its screens, with no diff. You read those screens' templates, the routes their moves call and their guards. You look for the case the map does not carry, one hypothesis per priority:
@@ -53,10 +49,13 @@ Each counterexample carries, in place of the test, the case to add: role, screen
 contrat  : must, must_not, risques
 fichiers : the exact list of the batch's files — production and tests
 preuves  : <command → result> of each engraved behaviour
+risques  : the risks of each step
 diff     : the path of the batch's diff (in the scratchpad)
 ```
 
-You read these files and their diff. Outside the list, you only read what a `git grep -n -w` or an `impact` designates as a caller of a modified symbol, and, in batch mode as in step mode, the occurrences of a counterexample's class (absorption chain, point 3): they become `occurrences` by `file:line`, never a widening of the contract. If that is not enough to judge, it is a `BLOCK`.
+The whole task list was coded before you, with no breaker between its steps: you are the only attack on the code. Start with the steps that carry a risk: `MONEY` opens on priority 2 (zero, negative, rounding, bound, a sum that does not cross-check), `SECURITY` and `TENANT` on priority 5.
+
+You read these files and their diff. Outside the list, you only read what a `git grep -n -w` or an `impact` designates as a caller of a modified symbol, and the occurrences of a counterexample's class (absorption chain, point 3): they become `occurrences` by `file:line`, never a widening of the contract. If that is not enough to judge, it is a `BLOCK`.
 
 Bash only serves to read (`git diff`, `git grep`, `git log`) and to run a targeted test from the list, `<command> > "$LOG" 2>&1; echo "EXIT=$?"`, `LOG` in the scratchpad. No full suite, no Stryker, no writing: the plugin's guard refuses any move that writes.
 
@@ -83,7 +82,7 @@ You never return a counterexample without having tested what closes it: the sess
 
 1. **Examples first.** Before attacking, draw up `exemples`: the cases the contract must accept (the nominal one, each boundary the code or the judge already settles), each with its expected value read from the judge or the code, never computed mentally.
 2. **Counterexamples.** The mode's attack, as below.
-3. **Absorption.** For each one, what closes it: in contract mode a `must` of `absorption.contrat`; in step or batch mode a test of `absorption.tests`, which engraves it with every other occurrence of its class in the application (`git grep` by shape, by name, by label); in journey mode a case of `absorption.tests`. Add it to a copy of the contract or the batch. An addition closes the counterexample's whole class, never the single case: it states the complete rule (a grammar, an order, a unit) or points to the code function that already holds it. Prefer the addition that removes the boundary over the one that refuses it: a value that can be derived stops being received, a forbidden state becomes impossible to build. A refusal enters only if no derivation replaces it; it then carries the move on this screen that lifts it, and the contract says at once, for all its refusals, which one wins when several apply, what a missing, `null` or wrongly typed value is worth, whether the written form or the value is compared, and what the refusal names. An addition stays within scope: an input the screen sends, a result it displays, in the unit and the words of the existing code. What would require a decision outside this scope (another screen, storage, ownership of data the contract does not write) goes into `gaps`, never into the contract.
+3. **Absorption.** For each one, what closes it: in contract mode a `must` of `absorption.contrat`; in batch mode a test of `absorption.tests`, which engraves it with every other occurrence of its class in the application (`git grep` by shape, by name, by label); in journey mode a case of `absorption.tests`. Add it to a copy of the contract or the batch. An addition closes the counterexample's whole class, never the single case: it states the complete rule (a grammar, an order, a unit) or points to the code function that already holds it. Prefer the addition that removes the boundary over the one that refuses it: a value that can be derived stops being received, a forbidden state becomes impossible to build. A refusal enters only if no derivation replaces it; it then carries the move on this screen that lifts it, and the contract says at once, for all its refusals, which one wins when several apply, what a missing, `null` or wrongly typed value is worth, whether the written form or the value is compared, and what the refusal names. An addition stays within scope: an input the screen sends, a result it displays, in the unit and the words of the existing code. What would require a decision outside this scope (another screen, storage, ownership of data the contract does not write) goes into `gaps`, never into the contract.
 4. **Replay on the copy**, starting with what you just added: the boundary it opens, the other `must` it contradicts (same unit, same word, same bound everywhere), the example it breaks. An addition that breaks an example is a counterexample of your own fix: rework it.
 5. **Fixed point**: the last round is a fresh pass over the whole absorbed contract or batch, played as the confirmation pass will play it, and it finds nothing. Four rounds at most; `absorption.tours` says how many, `absorption.point_fixe` whether that last round stayed empty.
 

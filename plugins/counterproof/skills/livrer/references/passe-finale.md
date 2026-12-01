@@ -1,6 +1,6 @@
 # Final pass, audit, breaker
 
-When all steps are green, counter-proofs and step breakers included, and not before. `ETAT` is the command `SKILL.md` names. This pass holds the batch's audit: under livrer, the end-of-turn guard does not remind it.
+When the whole task list is green, counter-proofs included, and not before. `ETAT` is the command `SKILL.md` names. This pass holds the batch's audit: under livrer, the end-of-turn guard does not remind it.
 
 ## 1. Targeted tests and completeness
 
@@ -23,7 +23,7 @@ Five fields, each a measurement and not an impression:
 ## 3. Final breaker → `final.breaker`
 
 1. `ETAT --empreinte` gives the fingerprint of the state the breaker is about to judge.
-2. `Agent(subagent_type: "counterproof:breaker")` in batch mode, with the contract, the list of files (`carte` checked against `git status`, never from memory), the evidence, the `CLEAR`s of the risky steps, the diff written in the scratchpad and the JSON of `semgrep scan --config p/default --metrics=off --json --output <scratchpad>/semgrep.json <batch files>` when semgrep is installed. Each semgrep finding is a lead: the breaker confirms it with a counterexample or rules it out by reading its code, never with a `nosemgrep`. A rerun only covers the delta since the previous pass.
+2. `Agent(subagent_type: "counterproof:breaker")` in batch mode, with the contract, the list of files (`carte` checked against `git status`, never from memory), the evidence, the `risques` of each step, the diff written in the scratchpad and the JSON of `semgrep scan --config p/default --metrics=off --json --output <scratchpad>/semgrep.json <batch files>` when semgrep is installed. Each semgrep finding is a lead: the breaker confirms it with a counterexample or rules it out by reading its code, never with a `nosemgrep`. A rerun only covers the delta since the previous pass.
 3. `COUNTEREXAMPLE`: `final.passes` goes up by one; each test of `absorption.tests`, which closes a counterexample and each occurrence of its class, becomes a step and follows the loop, all in one block; its `questions` go out in a single `AskUserQuestion`; the final pass replays on the touched files, then the breaker on the delta. A `gap` under `CLEAR` becomes a step or a question.
 4. **Cap**: at the third pass in `COUNTEREXAMPLE`, there is no fourth blind pass. The class of remaining counterexamples goes to the human through `AskUserQuestion` (contract too broad, unsettled product rule, or cut to rework), and the answer decides what follows. What it changes becomes steps, then a pass on the delta; if it accepts the state as is, `final.breaker = { "status": "COUNTEREXAMPLE", "arbitrage": "<human, date: \"their answer\">", "empreinte": "<the one from point 1>" }`.
 5. `CLEAR`: `final.breaker = { "status": "CLEAR", "empreinte": "<the one from point 1>" }`. A `CLEAR` is never written without the breaker.

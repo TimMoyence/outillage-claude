@@ -42,7 +42,7 @@ request ──► livrer: brainstorm, contract validated by the human
            red test ─► frozen with the code before the step ─► counter-proof replays it there
               │                                                 (red for the right reason)
               ▼
-           green ─► breaker in the background on MONEY / SECURITY / TENANT steps
+           green ─► next step, until the whole task list is green
               │
               ▼
            final pass: duplication by shape, twins, families, code without a reader
@@ -61,7 +61,7 @@ request ──► livrer: brainstorm, contract validated by the human
 | skill `publier` | Revalidates the diff, commits by batch, pushes and opens the PR on request, inventories 100 % of what ships, writes the release e-mail for the reader named in `.claude/publier.md`. |
 | skill `ranger` | Moves files of a TypeScript or Angular repository and rewrites every path that designates them. |
 | skill `memoire` | Convention and checker for Claude Code's memory notebooks. |
-| agent `breaker` | Looks for the smallest counterexample, in contract, step, batch or journey mode. A hook keeps it read-only. |
+| agent `breaker` | Looks for the smallest counterexample, in contract, batch or journey mode. A hook keeps it read-only. |
 | hook `reprise` (SessionStart) | Injects the working rules, names the human who decides, re-injects the open task lists after a compaction or a crash, offers `/counterproof:init`. |
 | hook `garde-du-shell` (PreToolUse) | Refuses, naming the form that passes: a verdict read behind a pipe, a full suite outside a commit, a heredoc feeding an interpreter, `sed -i`, `git add -A` on a shared tree, a push or merge without the human's request, a Docker volume prune, and more. |
 | hook `garde-de-la-reponse` (Stop) | Refuses an end of turn that asks a question in prose, makes an offer, files a red under someone else's name or claims without measuring, in English or French. It also refuses a `## Delivered` report that the judge does not carry. |

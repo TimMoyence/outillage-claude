@@ -366,42 +366,26 @@ test("en refactor, la contre-preuve passe sur la base : le test fige l'existant"
   assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1: the counter-proof fails on the base/);
 });
 
-test("une step MONEY porte un test de proprietes et un breaker CLEAR sur la step", () => {
+test("une step MONEY porte un test de proprietes, et le breaker final suffit à la juger", () => {
   const racine = depot();
   const lot = lotVert(racine);
   const step = lot.steps[0];
   step.risques = ["MONEY"];
-  const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /S1 MONEY without a property test/);
-  assert.match(griefs, /S1 MONEY without a breaker CLEAR on the step/);
+  assert.deepEqual(griefsDuLivrable(lot, racine), ["S1 MONEY without a property test (fast-check): bounds, zero, rounding, sums that cross-check"]);
   writeFileSync(join(racine, "heures.prop.test.mjs"), "test('somme', () => {});\n");
   step.proprietes = "heures.prop.test.mjs :: somme";
   assert.match(griefsDuLivrable(lot, racine).join("\n"), /heures\.prop\.test\.mjs contains no property/);
   writeFileSync(join(racine, "heures.prop.test.mjs"), "import fc from 'fast-check';\ntest('somme', () => fc.assert(fc.property(fc.nat(), (n) => n >= 0)));\n");
   step.contre_preuve.empreinte = empreinteDeLaStep(step, racine);
-  step.breaker = { status: "CLEAR", empreinte: empreinteDeLaStep(step, racine) };
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
   assert.deepEqual(griefsDuLivrable(lot, racine), []);
-  writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 7;\n");
-  assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1 moved since its breaker's CLEAR/);
 });
 
-test("une step SECURITY ou TENANT exige son breaker, pas de test de proprietes", () => {
+test("une step SECURITY ou TENANT ne demande rien de plus : le breaker final juge tout le lot", () => {
   const racine = depot();
   const lot = lotVert(racine);
-  lot.steps[0].risques = ["TENANT"];
-  const griefs = griefsDuLivrable(lot, racine).join("\n");
-  assert.match(griefs, /S1 TENANT without a breaker CLEAR on the step/);
-  assert.doesNotMatch(griefs, /property/);
-});
-
-test("--empreinte suivi d'une step imprime l'empreinte de la step", () => {
-  const racine = depot();
-  const lot = lotVert(racine);
-  const chemin = join(racine, "pause.tasklist.json");
-  writeFileSync(chemin, JSON.stringify(lot));
-  const sortie = spawnSync(process.execPath, [SCRIPT, chemin, "--empreinte", "S1"], { cwd: racine, encoding: "utf8" });
-  assert.equal(sortie.stdout.trim(), empreinteDeLaStep(lot.steps[0], racine));
+  lot.steps[0].risques = ["SECURITY", "TENANT"];
+  assert.deepEqual(griefsDuLivrable(lot, racine), []);
 });
 
 test("le juge se joue dans le dépôt que nomme la task list, même lancé depuis son dossier parent", () => {

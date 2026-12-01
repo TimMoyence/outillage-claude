@@ -10,7 +10,6 @@ import { lanceDirectement } from "../../../hooks/lancement.mjs";
 
 const AUDIT = ["shortstat", "duplications", "jumelles", "familles", "orphelins"];
 const MODES_A_CONTRAT = ["feature", "bug"];
-const RISQUES_BREAKES = ["MONEY", "SECURITY", "TENANT"];
 const PROPRIETE = /\bfc\.(?:assert|property|asyncProperty)\b|from\s+["'](?:fast-check|@fast-check\/[\w-]+)["']|@given\(/;
 
 export const cheminDe = (reference) => String(reference ?? "").split(" :: ")[0].trim();
@@ -87,25 +86,14 @@ const griefsDeLaContrePreuve = (step, mode, racine) => {
 
 const contenuDe = (racine, chemin) => (chemin && existsSync(join(racine, chemin)) ? readFileSync(join(racine, chemin), "utf8") : "");
 
-const griefsDesRisques = (step, racine) => {
-  const risques = (step.risques ?? []).filter((risque) => RISQUES_BREAKES.includes(risque));
-  if (risques.length === 0) return [];
-  const nommes = `${step.id} ${risques.join("+")}`;
+const griefsDeLArgent = (step, racine) => {
+  if (!(step.risques ?? []).includes("MONEY")) return [];
   const proprietes = cheminDe(step.proprietes);
-  return [
-    ...(!risques.includes("MONEY")
+  return !proprietes
+    ? [`${step.id} MONEY without a property test (fast-check): bounds, zero, rounding, sums that cross-check`]
+    : PROPRIETE.test(contenuDe(racine, proprietes))
       ? []
-      : !proprietes
-        ? [`${nommes} without a property test (fast-check): bounds, zero, rounding, sums that cross-check`]
-        : PROPRIETE.test(contenuDe(racine, proprietes))
-          ? []
-          : [`${step.id}: ${proprietes} contains no property (fast-check)`]),
-    ...(step.breaker?.status !== "CLEAR"
-      ? [`${nommes} without a breaker CLEAR on the step`]
-      : step.breaker.empreinte === empreinteDeLaStep(step, racine)
-        ? []
-        : [`${step.id} moved since its breaker's CLEAR`]),
-  ];
+      : [`${step.id}: ${proprietes} contains no property (fast-check)`];
 };
 
 const EXPORT_DE_FONCTION =
@@ -160,7 +148,7 @@ const griefsDeLaStep = (step, mode, racine, tests, tasklist) => {
         ? []
         : [`${step.id}: the test moved since its freeze`]),
     ...griefsDeLaContrePreuve(step, mode, racine),
-    ...griefsDesRisques(step, racine),
+    ...griefsDeLArgent(step, racine),
     ...griefsDesSpecs(step, tests, racine, tasklist),
   ];
 };
@@ -316,11 +304,6 @@ const contrePreuve = (chemin, id, racine) => {
   return { sortie: `${id} counter-proof: ${step.cmd} → EXIT=${exit}${rouge} (log ${journal})${ecart === null ? "" : ` — ${ecart}`}\n`, code: ecart === null ? 0 : 1 };
 };
 
-const empreinteDeLId = (lots, id, racine) => {
-  const step = lots.flatMap((lot) => lot.steps ?? []).find((candidate) => candidate.id === id);
-  return step ? empreinteDeLaStep(step, racine) : aucuneStep(id);
-};
-
 const SUFFIXE_DE_TASKLIST = ".tasklist.json";
 
 if (lanceDirectement(import.meta.url)) {
@@ -342,7 +325,7 @@ if (lanceDirectement(import.meta.url)) {
   }
   const lots = lotsDe(chemin);
   if (option === "--empreinte") {
-    process.stdout.write(`${id ? empreinteDeLId(lots, id, racine) : lots.map((lot) => empreinteDuLot(lot, racine)).join("\n")}\n`);
+    process.stdout.write(`${lots.map((lot) => empreinteDuLot(lot, racine)).join("\n")}\n`);
   } else if (option === "--prochaine") {
     process.stdout.write(`${lots.map(prochaineDu).join("\n")}\n`);
   } else {
