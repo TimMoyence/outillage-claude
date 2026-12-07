@@ -12,3 +12,11 @@ Answer in the user's language. These rules come from the counterproof plugin; th
 8. **Targeted while working, complete before the commit.** While working, run what you touch. Before each commit, the repository's full suite is green.
 9. **A commit is free, never required; the push waits for {human}.** A turn closes on the audit of the code produced, not on a commit. On a shared tree a commit costs a full suite and disturbs neighbours: commit only when it is useful. Then commit the full path of your files, naming in the message any neighbour's pieces it carries. Push, PR and merge go out only when {human}'s last message approves them (the guard checks it). Otherwise the report gives the local state: the SHA and the lead over upstream if there was a commit.
 10. **A hook refusal names the form that passes.** Take it, never bypass it with an equivalent command. Edit with Read, Edit and Write, because a `sed` that matches nothing succeeds silently. A report fits on one page: what was done and measured, with its evidence. What remains has been done or has become a question.
+
+The shell forms the guards refuse most often, and the one that passes:
+- verdict: `<command> > "$LOG" 2>&1; echo "EXIT=$?"`, then `grep` on the log, never a verdict read behind a pipe.
+- heredoc or `sed -i` that writes a file: Write or Edit; a script for an interpreter is written with Write, then run.
+- `git add -A`, `git add .`, `git commit -a`: name the files, `git add <new files>` then `git commit -F <msg> -- <paths>`.
+- full suite: only before a commit, chained to it; while working, the targeted tests.
+- `run_in_background`: only beyond 600 s (push, commit and its suite, browser e2e stack).
+- redirection: into the scratchpad, never into the repository nor /dev/null for a git write.

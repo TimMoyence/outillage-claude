@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { lotsDe, phaseDuLot, prochaineDu } from "../skills/livrer/scripts/etat-du-lot.mjs";
+import { derniereRevue } from "../skills/memoire/scripts/retours.mjs";
+import { carnetGlobal, griefsDeLaSession } from "../skills/memoire/scripts/verifier.mjs";
 import { depotDe } from "./depots.mjs";
 import { tasklistsDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
 import { lanceDirectement } from "./lancement.mjs";
@@ -94,6 +97,32 @@ const reglesPour = (humain, desactivees) =>
     .join("\n")
     .trim();
 
+const VERIFIER = fileURLToPath(new URL("../skills/memoire/scripts/verifier.mjs", import.meta.url));
+const RETOURS = fileURLToPath(new URL("../skills/memoire/scripts/retours.mjs", import.meta.url));
+const JOURS_ENTRE_DEUX_REVUES = 7;
+
+const carnetDeLaSession = (entree) =>
+  join(
+    entree.transcript_path ? dirname(entree.transcript_path) : join(homedir(), ".claude", "projects", (entree.cwd ?? process.cwd()).replace(/[^A-Za-z0-9]/g, "-")),
+    "memory",
+  );
+
+const memoireEnDefaut = (entree, racine) => {
+  const griefs = griefsDeLaSession(carnetDeLaSession(entree), racine);
+  return griefs.length === 0
+    ? []
+    : [
+        `Memory: ${griefs.length} issue${griefs.length > 1 ? "s" : ""} in the notebooks of this session (\`node ${VERIFIER}\` lists them). They are reds like any other: fix them with the counterproof:memoire skill.`,
+      ];
+};
+
+const revueDue = (maintenant = new Date()) => {
+  if (!existsSync(join(carnetGlobal(), "MEMORY.md"))) return undefined;
+  const derniere = derniereRevue();
+  if (derniere && maintenant - derniere < JOURS_ENTRE_DEUX_REVUES * 86_400_000) return undefined;
+  return `Transcript review due (last: ${derniere ? derniere.toISOString().slice(0, 10) : "never"}): \`node ${RETOURS}\` lists the corrections since then, and the counterproof:memoire skill triages them. Claude Code deletes transcripts after cleanupPeriodDays.`;
+};
+
 export const contexteDeReprise = (racine, nom, humain) => {
   const tete = [`${humain} is the human who decides the product and approves push, PR and merge.`, ...grapheDu(racine)].join("\n");
   const lignes = tasklistsOuvertes(racine, nom);
@@ -112,13 +141,14 @@ function reprendre() {
     const steps = tenues.map((chemin) => `${chemin}\n${lotsDu(chemin).map(prochaineDu).join("\n")}`);
     const additionalContext = [
       reglesPour(reglages.humain, reglages.reglesDesactivees),
+      ...memoireEnDefaut(entree, racine),
       contexteDeReprise(racine, nom, reglages.humain),
       ...(steps.length === 0 ? [] : [`Current step of the task lists this session held before the compaction, as \`ETAT <task list> --prochaine\` returns it:\n${steps.join("\n")}`]),
       ...(nom === null || existsSync(join(racine, ".claude", "counterproof.json"))
         ? []
         : ["This repository has no counterproof profile yet (`.claude/counterproof.json`): `/counterproof:init` detects its commands and writes it."]),
     ].join("\n");
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }));
+    process.stdout.write(JSON.stringify({ systemMessage: revueDue(), hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }));
   } catch (panne) {
     process.stderr.write(`[reprise] failure, session opened without resumption: ${panne}\n`);
   }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -203,6 +203,71 @@ test("sans index, ou sans statut lisible, aucune ligne de graphe n'est affirmee"
     assert.equal(contexteDeReprise(racine, "compta", "Tim"), "Tim is the human who decides the product and approves push, PR and merge.");
   }
   statut({ error: "not-indexed" });
+});
+
+test("les regles donnent d'avance les formes du shell que la garde refuse le plus souvent, avec celle qui passe", () => {
+  const { parent, racine } = depot();
+  const sortie = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ source: "startup", cwd: racine }), encoding: "utf8", env: { ...process.env, CLAUDE_PLUGIN_DATA: join(parent, "donnees") } });
+  const contexte = JSON.parse(sortie.stdout).hookSpecificOutput.additionalContext;
+  assert.match(contexte, /verdict: `<command> > "\$LOG" 2>&1; echo "EXIT=\$\?"`/);
+  assert.match(contexte, /heredoc or `sed -i` that writes a file: Write or Edit/);
+  assert.match(contexte, /`git add -A`, `git add \.`, `git commit -a`: name the files/);
+  assert.match(contexte, /full suite: only before a commit, chained to it/);
+  assert.match(contexte, /`run_in_background`: only beyond 600 s/);
+  assert.match(contexte, /redirection: into the scratchpad/);
+});
+
+const posteAvecCarnets = (fichiers) => {
+  const { parent, racine } = depot();
+  const home = join(parent, "home");
+  const projet = join(home, ".claude", "projects", racine.replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(projet, { recursive: true });
+  for (const [chemin, texte] of Object.entries(fichiers)) {
+    const complet = join(home, chemin.replace("<projet>", projet.slice(home.length + 1)));
+    mkdirSync(dirname(complet), { recursive: true });
+    writeFileSync(complet, texte);
+  }
+  const lancer = () =>
+    JSON.parse(
+      spawnSync(process.execPath, [SCRIPT], {
+        input: JSON.stringify({ source: "startup", cwd: racine, transcript_path: join(projet, "s.jsonl") }),
+        encoding: "utf8",
+        env: { ...process.env, HOME: home, CLAUDE_PLUGIN_DATA: join(parent, "donnees") },
+      }).stdout,
+    );
+  return { home, lancer };
+};
+
+const note = (nom) => `---\nname: ${nom}\ndescription: "d"\ntype: feedback\n---\n\n- fait.\n`;
+const ilYA = (jours) => `${new Date(Date.now() - jours * 86_400_000).toISOString()}\n`;
+
+test("un carnet en defaut se signale a l'agent avec la commande qui le detaille", () => {
+  const { lancer } = posteAvecCarnets({
+    "<projet>/memory/MEMORY.md": "→ [a](a.md)\n",
+    "<projet>/memory/a.md": note("a"),
+    "<projet>/memory/orpheline.md": note("orpheline"),
+  });
+  const contexte = lancer().hookSpecificOutput.additionalContext;
+  assert.match(contexte, /Memory: 1 issue in the notebooks of this session \(`node .*verifier\.mjs`/);
+  assert.match(contexte, /counterproof:memoire/);
+});
+
+test("des carnets propres ne disent rien", () => {
+  const { lancer } = posteAvecCarnets({ "<projet>/memory/MEMORY.md": "→ [a](a.md)\n", "<projet>/memory/a.md": note("a") });
+  const sortie = lancer();
+  assert.doesNotMatch(sortie.hookSpecificOutput.additionalContext, /Memory:/);
+  assert.equal(sortie.systemMessage, undefined);
+});
+
+test("une revue des retours vieille de plus de sept jours se rappelle a l'humain, pas avant", () => {
+  const ancienne = posteAvecCarnets({ ".claude/memory/MEMORY.md": "", ".claude/memory/.revue-des-retours": ilYA(10) });
+  assert.match(ancienne.lancer().systemMessage, /Transcript review due \(last: \d{4}-\d{2}-\d{2}\): `node .*retours\.mjs`/);
+  const jamais = posteAvecCarnets({ ".claude/memory/MEMORY.md": "" });
+  assert.match(jamais.lancer().systemMessage, /Transcript review due \(last: never\)/);
+  const recente = posteAvecCarnets({ ".claude/memory/MEMORY.md": "", ".claude/memory/.revue-des-retours": ilYA(2) });
+  assert.equal(recente.lancer().systemMessage, undefined);
+  const sansCarnetGlobal = posteAvecCarnets({});
+  assert.equal(sansCarnetGlobal.lancer().systemMessage, undefined);
 });
 
 test("hors de tout depot, le hook nomme seulement la personne des reglages", () => {
