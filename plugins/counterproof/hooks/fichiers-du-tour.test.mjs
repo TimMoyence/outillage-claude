@@ -69,7 +69,7 @@ test("les task lists de la session sont celles qu'elle écrit ou passe au juge, 
   const { chemin } = transcriptionDe([
     etat(`node etat-du-lot.mjs compta-r.tasklist.json --gel S1`),
     ecriture("Write", tenue),
-    etat(`node etat-du-lot.mjs ${tenue} --contre-preuve S1`),
+    etat(`node etat-du-lot.mjs ${tenue} --gel S2`),
     etat(`node etat-du-lot.mjs ${effacee}`),
     etat(`cat ${join(dossier, "compta-c.tasklist.json")}`),
     dit(`La task list ${join(dossier, "compta-c.tasklist.json")} est citée en prose.`),
@@ -78,6 +78,20 @@ test("les task lists de la session sont celles qu'elle écrit ou passe au juge, 
   assert.deepEqual(tasklistsDeLaSession(chemin, dossier), [relative, tenue]);
   assert.deepEqual(tasklistsDeLaSession("/nulle/part.jsonl", dossier), []);
   assert.deepEqual(tasklistsDeLaSession(undefined, dossier), []);
+});
+
+test("une task list que la session lit seulement par --prochaine ou --empreinte reste à sa session", () => {
+  const etat = (commande) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: commande } }] } });
+  const dossier = mkdtempSync(join(tmpdir(), "tasklists-lues-"));
+  const [voisine, mienne, jugee] = ["voisine", "mienne", "jugee"].map((nom) => join(dossier, `${nom}.tasklist.json`));
+  for (const chemin of [voisine, mienne, jugee]) writeFileSync(chemin, "{}");
+  const { chemin } = transcriptionDe([
+    etat(`A=${voisine}; node etat-du-lot.mjs $A --prochaine; node -e 'lire()' $A`),
+    etat(`node etat-du-lot.mjs ${voisine} --empreinte`),
+    etat(`node etat-du-lot.mjs ${mienne} --empreinte; node etat-du-lot.mjs ${mienne}`),
+    etat(`L=${jugee}; node etat-du-lot.mjs $L --prochaine && node etat-du-lot.mjs $L --gel S2`),
+  ]);
+  assert.deepEqual(tasklistsDeLaSession(chemin, dossier), [mienne, jugee]);
 });
 
 test("seuls les fichiers ecrits depuis la derniere demande de l'humain comptent", () => {

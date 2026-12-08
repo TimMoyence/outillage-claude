@@ -2,6 +2,6 @@
 type: tool_used
 weight: 2
 tool: Bash
-input_match: '--contre-preuve'
+input_match: '--gel'
 arm: with-only
 ---

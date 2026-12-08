@@ -1,8 +1,8 @@
 # outillage-claude
 
-A Claude Code marketplace with one plugin, **counterproof**. Every behaviour is proven by a test the agent saw red. A second, read-only agent tries to refute it. Hooks refuse the moves that already cost dearly.
+A Claude Code marketplace with one plugin, **counterproof**. Every behaviour is proven by a test the judge saw red before any code. A second, read-only agent tries to refute it. Hooks refuse the moves that already cost dearly.
 
-> The product decides. The test records it. The counter-proof confirms it. The breaker contradicts it.
+> The product decides. The test records it, red before the code. The smallest code turns it green. The breaker contradicts it.
 
 ## Install
 
@@ -38,11 +38,11 @@ request ──► livrer: brainstorm, contract validated by the human
               ▼
            task list: one behaviour per line
               │
-              ▼  per step
-           red test ─► frozen with the code before the step ─► counter-proof replays it there
-              │                                                 (red for the right reason)
+              ▼  every step, before any code
+           test written ─► frozen: the judge plays it, it must fail on the rule's assertion
+              │
               ▼
-           green ─► next step, until the whole task list is green
+           smallest code ─► every test green, none moved since its freeze
               │
               ▼
            final pass: duplication by shape, twins, families, code without a reader
@@ -56,7 +56,7 @@ request ──► livrer: brainstorm, contract validated by the human
 | Piece | Role |
 |---|---|
 | skill `init` | Detects the stack, proves the commands, writes the versioned profile, offers GitNexus. |
-| skill `livrer` | The only path for writing product code: contract, task list, red test, counter-proof, breaker, measured audit, short report. |
+| skill `livrer` | The only path for writing product code: contract, task list, every test red at its freeze, smallest code, breaker, measured audit, short report. |
 | skill `cartographier` | A JSON map of every end-to-end journey, role × screen × move, allowed or refused. Breakers look for the forgotten cases, `couverture.mjs` judges coverage, and each gap becomes a `livrer` batch. |
 | skill `publier` | Revalidates the diff, commits by batch, pushes and opens the PR on request, inventories 100 % of what ships, writes the release e-mail for the reader named in `.claude/publier.md`. |
 | skill `ranger` | Moves files of a TypeScript or Angular repository and rewrites every path that designates them. |

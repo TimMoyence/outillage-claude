@@ -1,6 +1,6 @@
 # Final pass, audit, breaker
 
-When the whole task list is green, counter-proofs included, and not before. `ETAT` is the command `SKILL.md` names. This pass holds the batch's audit: under livrer, the end-of-turn guard does not remind it.
+When the whole task list is green, and not before. `ETAT` is the command `SKILL.md` names. This pass holds the batch's audit: under livrer, the end-of-turn guard does not remind it.
 
 ## 1. Targeted tests and completeness
 

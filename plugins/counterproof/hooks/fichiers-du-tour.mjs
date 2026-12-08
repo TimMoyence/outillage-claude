@@ -76,13 +76,17 @@ export const derniereDemande = (transcription) => {
   return demande;
 };
 
-const TASKLIST = /[^\s"'`]+\.tasklist\.json/g;
+const TASKLIST = /[^\s"'`=]+\.tasklist\.json/g;
+const JUGE = "etat-du-lot.mjs";
+const LECTURE_SEULE = /^[^;&|\n]*\s--(?:prochaine|empreinte)(?![\w-])/;
+
+const jugeOuEcrit = (commande) => commande.split(JUGE).slice(1).some((appel) => !LECTURE_SEULE.test(appel));
 
 const tasklistsTenues = (bloc) => {
   const ecrit = cheminEcrit(bloc);
   if (ecrit !== undefined) return ecrit.endsWith(".tasklist.json") ? [ecrit] : [];
   const commande = bloc.name === "Bash" ? String(bloc.input?.command ?? "") : "";
-  return commande.includes("etat-du-lot.mjs") ? commande.match(TASKLIST) ?? [] : [];
+  return jugeOuEcrit(commande) ? commande.match(TASKLIST) ?? [] : [];
 };
 
 export const tasklistsDeLaSession = (transcription, depuis = process.cwd()) => {

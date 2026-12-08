@@ -1,6 +1,6 @@
 {
   "name": "outillage",
-  "description": "Claude Code tooling: delivery proven by counter-proof, a read-only breaker, guards",
+  "description": "Claude Code tooling: delivery proven by tests seen red before the code, a read-only breaker, guards",
   "owner": { "name": "Tim Moyence" },
   "plugins": [
     {

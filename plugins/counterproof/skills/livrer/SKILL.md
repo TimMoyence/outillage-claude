@@ -1,6 +1,6 @@
 ---
 name: livrer
-description: The only path for writing product code. Use as soon as a request changes a behaviour of the application — "add", "fix", "the field should", "the screen must", "bug:", "refactor:", an audit finding, a resumption. Scopes the request through a brainstorm then a validated contract, cuts it into a JSON task list of one behaviour per line, codes the whole task list, each line engraved with a red test that the counter-proof confirms, audits, then dispatches the final breaker on the whole diff. Never for a plain read, an explanation, a document, an email or tooling.
+description: The only path for writing product code. Use as soon as a request changes a behaviour of the application — "add", "fix", "the field should", "the screen must", "bug:", "refactor:", an audit finding, a resumption. Scopes the request through a brainstorm then a validated contract, cuts it into a JSON task list of one behaviour per line, writes every test of the task list first, each seen red by the judge when it is frozen, then the smallest code that turns them all green, audits, then dispatches the final breaker on the whole diff. Never for a plain read, an explanation, a document, an email or tooling.
 argument-hint: "<product reference | bug: symptom | refactor: area>"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "<product reference | bug: symptom | refactor: area>"
 
 You do the work yourself: contract, tests, code, evidence. The only agent you dispatch is `counterproof:breaker`, read-only, twice: on the contract of a feature or a bug, then on the whole diff once the entire task list is green. No breaker runs between steps. The counterproof rules of the session context and the repository's `CLAUDE.md` apply. **Read the repository's `.claude/livrer.md` before scoping**: targeted commands, full suite, inventories, task list folder; it overrides this skill. The human who decides is the one the session context names.
 
-> The product decides. The test engraves. The counter-proof confirms. The breaker contradicts.
+> The product decides. The test engraves, seen red before the code. The smallest code turns it green. The breaker contradicts.
 
 ## State at launch
 
@@ -16,22 +16,21 @@ Read it first: `git rev-parse --short HEAD` and `git status --short`.
 
 ## The flow
 
-`feature` and `bug: symptom` loop `RED → GREEN → PROOF` after a validated and criticised contract; `refactor: area` loops `FROZEN → CHANGED → PROOF`. A request that changes no product behaviour stops: say so, launch nothing. A question ("why…") is answered by reading, and the defect it reveals becomes the argument of a livrer.
+`feature` and `bug: symptom` go `ALL TESTS RED → SMALLEST CODE → ALL GREEN` after a validated and criticised contract; `refactor: area` goes `ALL TESTS FROZEN GREEN → CHANGED → ALL GREEN`. A request that changes no product behaviour stops: say so, launch nothing. A question ("why…") is answered by reading, and the defect it reveals becomes the argument of a livrer.
 
 `ETAT` means `node ${CLAUDE_PLUGIN_ROOT}/skills/livrer/scripts/etat-du-lot.mjs`, run from the repository root:
 
 | Command | Effect |
 |---|---|
 | `ETAT <task list>` | judges the batch: `LIVRABLE` or the list of what is missing |
-| `ETAT <task list> --gel Sn` | freezes the test (`sha_test`) and snapshots the production before the step (`avant`), just before writing the code |
-| `ETAT <task list> --contre-preuve Sn` | replays `cmd` on the production from before the step, restores, writes `contre_preuve` into the step |
+| `ETAT <task list> --gel Sn` | before any code, plays `cmd` and freezes only on the expected result: an assertion red (green in `refactor`); then writes `vu_au_gel`, `sha_test` and the production as it is before the code (`avant`) |
 | `ETAT <task list> --empreinte` | fingerprint of the batch |
 | `ETAT <task list> --prochaine` | phase of the batch and current step, without its earlier states: read it this way, never through the whole JSON |
 
 Each phase is read in full when entering it:
 
 1. **SCOPE** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/cadrage.md`. A feature or a bug has neither test nor code before `contrat.valide` and a closed `contrat.critique`: the breaker's `CLEAR`, or the human's arbitration quoted at the cap.
-2. **MAP, CUT, LOOP** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/boucle.md`. One task list per session, coded whole in one run: one step at a time, business red seen, test frozen, counter-proof, then the next step, with no breaker in between.
+2. **MAP, CUT, LOOP** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/boucle.md`. One task list per session: every test written and frozen red first, then the smallest code for all of them, then every `cmd` green, with no breaker in between. Production code is never removed to see a red again.
 3. **FINAL PASS, AUDIT, BREAKER** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/passe-finale.md`. Audit measured in `final.audit`, one capped breaker pass on the delta.
 4. **DELIVERED** — `ETAT` returns `LIVRABLE`, then the report. The end-of-turn guard replays this judge on the task list the session wrote or passed to `ETAT`, refuses a `Delivered` it does not carry, and deletes the task list of an accepted `Delivered`.
 
@@ -69,7 +68,7 @@ Data: <what the batch changes outside the repository: migration, settings rewrit
 ```
 
 - One bullet per capability, never one per step; each sentence of the request finds its own.
-- The vocabulary is the code's and the feature's. livrer's internal words (step, must, fingerprint, freeze, counter-proof, `CLEAR`) and numbers without units stay out.
+- The vocabulary is the code's and the feature's. livrer's internal words (step, must, fingerprint, freeze, `CLEAR`) and numbers without units stay out.
 - Each bullet that fixes a defect ends on its evidence: the targeted command, the assertion it failed on before the code, and its `EXIT=0` after. The report is written in the user's language, but `EXIT=0` stays literal: "it passes now" proves nothing.
 - `Data` appears only when it has content, with any mishap that touched real data. A commit that went out adds `Commit: <sha> · <lead over upstream>`.
 - Nothing else: no section of decisions, leftovers or limits. A decision settled by the human is told in the bullet it changed; what remains has been done or has gone out as a question.

@@ -28,8 +28,6 @@ const empreinteDes = (racine, chemins, entete = "") => {
 
 const fichiersDeLaStep = (step) => [cheminDe(step.test), cheminDe(step.proprietes), ...(step.prod ?? [])];
 
-export const empreinteDeLaStep = (step, racine) => empreinteDes(racine, fichiersDeLaStep(step), `cmd:${step.cmd ?? ""}\n`);
-
 export const empreinteDuLot = (lot, racine) =>
   empreinteDes(racine, [...(lot.carte?.prod ?? []), ...(lot.carte?.tests ?? []), ...(lot.steps ?? []).flatMap(fichiersDeLaStep)]);
 
@@ -66,23 +64,14 @@ const ASSERTION = new RegExp(
 export const causeDuRouge = (journal) => (CHARGEMENT.test(journal) ? "chargement" : ASSERTION.test(journal) ? "assertion" : "inconnue");
 
 const ecartALAttendu = (mode, { exit, cause }) => {
-  if (mode === "refactor") return exit === 0 ? null : "the counter-proof fails on the base, the test does not freeze what exists";
-  if (exit === 0) return "the counter-proof passes without the step's code, the test does not prove the rule";
-  return cause === "chargement" ? "the counter-proof fails at loading, not on the rule's assertion" : null;
+  if (mode === "refactor") return exit === 0 ? null : "fails on the base, the test does not freeze what exists";
+  if (exit === 0) return "passes before the step's code, the test does not prove the rule";
+  return cause === "chargement" ? "fails at loading, not on the rule's assertion: the skeleton does not hold" : null;
 };
 
-const geleeSousLaV2 = (step) => !Object.hasOwn(step, "avant") && !step.contre_preuve;
+const ROUGES = { chargement: "loading red", assertion: "assertion red", inconnue: "red of unknown cause: check that it comes from the rule's assertion" };
 
-const griefsDeLaContrePreuve = (step, mode, racine) => {
-  if ((step.prod ?? []).length === 0 || geleeSousLaV2(step)) return [];
-  const { contre_preuve: contrePreuve } = step;
-  if (!contrePreuve) return [`${step.id} without counter-proof (ETAT <task list> --contre-preuve ${step.id})`];
-  const ecart = ecartALAttendu(mode, contrePreuve);
-  return [
-    ...(ecart === null ? [] : [`${step.id}: ${ecart}`]),
-    ...(contrePreuve.empreinte === empreinteDeLaStep(step, racine) ? [] : [`${step.id} moved since its counter-proof`]),
-  ];
-};
+const griefsDuGel = (step) => (step.vu_au_gel && step.vu_au_gel.cmd !== step.cmd ? [`${step.id}: the command moved since its freeze`] : []);
 
 const contenuDe = (racine, chemin) => (chemin && existsSync(join(racine, chemin)) ? readFileSync(join(racine, chemin), "utf8") : "");
 
@@ -138,7 +127,7 @@ const griefsDesSpecs = (step, tests, racine, tasklist) =>
 
 const SANS_ETAT = "no state";
 
-const griefsDeLaStep = (step, mode, racine, tests, tasklist) => {
+const griefsDeLaStep = (step, racine, tests, tasklist) => {
   if (step.etat !== "vert") return [`${step.id} ${step.etat ?? SANS_ETAT}`];
   return [
     ...(preuveEcrite(step.preuve) ? [] : [`${step.id} vert without evidence`]),
@@ -147,7 +136,7 @@ const griefsDeLaStep = (step, mode, racine, tests, tasklist) => {
       : step.sha_test === empreinteDuFichier(racine, cheminDe(step.test))
         ? []
         : [`${step.id}: the test moved since its freeze`]),
-    ...griefsDeLaContrePreuve(step, mode, racine),
+    ...griefsDuGel(step),
     ...griefsDeLArgent(step, racine),
     ...griefsDesSpecs(step, tests, racine, tasklist),
   ];
@@ -170,7 +159,7 @@ export const griefsDuLivrable = (lot, racine, tasklist) => {
   const tests = testsDuLot(lot, racine);
   return [
     ...griefsDuContrat(lot),
-    ...((lot.steps ?? []).length === 0 ? ["no step"] : lot.steps.flatMap((step) => griefsDeLaStep(step, lot.mode, racine, tests, tasklist))),
+    ...((lot.steps ?? []).length === 0 ? ["no step"] : lot.steps.flatMap((step) => griefsDeLaStep(step, racine, tests, tasklist))),
     ...griefsDeLaFin(lot, racine),
   ];
 };
@@ -201,45 +190,11 @@ export const racineDuLot = (lot, tasklist, dossier) => {
   return [ici, voisin].find(({ nom }) => nom === lot.depot)?.racine ?? ici.racine;
 };
 
-const encode = (chemin) => (existsSync(chemin) ? readFileSync(chemin).toString("base64") : null);
-
-const ecrireOuRetirer = (chemin, contenu) => (contenu === null ? rmSync(chemin, { force: true }) : writeFileSync(chemin, contenu));
-
 const ecrireLeDocument = (tasklist, document) => {
   for (const step of lotsDuDocument(document).flatMap((lot) => lot.steps ?? []))
     for (const [fichier, avant] of Object.entries(step.avant ?? {}))
       if (avant !== null && !avant.startsWith(PREFIXE_DU_BLOB)) step.avant[fichier] = ranger(tasklist, contenuDAvant(tasklist, avant));
   writeFileSync(tasklist, `${JSON.stringify(document, null, 2)}\n`);
-};
-
-const sauvegardeDe = (tasklist) => `${tasklist}.restauration.json`;
-
-const lireLaSauvegarde = (sauvegarde) => {
-  const lue = JSON.parse(readFileSync(sauvegarde, "utf8"));
-  return Array.isArray(lue) ? { fichiers: lue } : lue;
-};
-
-const restaurer = (sauvegarde) => {
-  if (!existsSync(sauvegarde)) return [];
-  const { fichiers } = lireLaSauvegarde(sauvegarde);
-  fichiers.forEach(({ chemin, actuel }) => ecrireOuRetirer(chemin, actuel === null ? null : Buffer.from(actuel, "base64")));
-  rmSync(sauvegarde, { force: true });
-  return fichiers.map(({ chemin }) => chemin);
-};
-
-const vivant = (pid) => {
-  try {
-    return process.kill(pid, 0);
-  } catch (panne) {
-    return panne.code === "EPERM";
-  }
-};
-
-const restaurerUneContrePreuveInterrompue = (tasklist) => {
-  const sauvegarde = sauvegardeDe(tasklist);
-  if (!existsSync(sauvegarde)) return [];
-  const { pid } = lireLaSauvegarde(sauvegarde);
-  return pid !== undefined && vivant(pid) ? [] : restaurer(sauvegarde);
 };
 
 const stepDe = (document, id) => {
@@ -249,59 +204,40 @@ const stepDe = (document, id) => {
 
 const aucuneStep = (id, chemin) => `${id}: no step of that name${chemin ? ` in ${chemin}` : ""}`;
 
-const geler = (chemin, id, racine) => {
-  const document = documentDe(chemin);
-  const { lot, step } = stepDe(document, id);
-  if (!step) return { sortie: `${aucuneStep(id, chemin)}\n`, code: 2 };
-  const absent = lot.mode === "refactor" ? undefined : (step.prod ?? []).find((fichier) => !existsSync(join(racine, fichier)));
-  if (absent) return { sortie: `${id}: ${absent} does not exist: a new module is frozen through its exported skeleton returning a neutral value\n`, code: 2 };
-  step.sha_test = empreinteDuFichier(racine, cheminDe(step.test));
-  step.avant = Object.fromEntries(
-    (step.prod ?? []).map((fichier) => [fichier, existsSync(join(racine, fichier)) ? ranger(chemin, readFileSync(join(racine, fichier))) : null]),
-  );
-  ecrireLeDocument(chemin, document);
-  return { sortie: `${id} frozen: sha_test ${step.sha_test}, before-state of ${Object.keys(step.avant).length} file(s)\n`, code: 0 };
-};
-
-const jouerSurLAvant = (racine, step, tasklist) => {
-  const horsDuGel = (step.prod ?? []).find((fichier) => !Object.hasOwn(step.avant, fichier));
-  if (horsDuGel) throw new Error(`${horsDuGel} is not in the before-state of ${step.id}: freeze the step again`);
-  const sauvegarde = sauvegardeDe(tasklist);
-  const prod = step.prod.map((fichier) => ({ chemin: join(racine, fichier), avant: contenuDAvant(tasklist, step.avant[fichier]) }));
-  writeFileSync(sauvegarde, JSON.stringify({ pid: process.pid, fichiers: prod.map(({ chemin }) => ({ chemin, actuel: encode(chemin) })) }));
-  const journal = join(mkdtempSync(join(tmpdir(), "contre-preuve-")), `${step.id}.log`);
+const jouer = (racine, step) => {
+  const journal = join(mkdtempSync(join(tmpdir(), "gel-")), `${step.id}.log`);
   const sortie = openSync(journal, "w");
   try {
-    prod.forEach(({ chemin, avant }) => ecrireOuRetirer(chemin, avant));
     const passage = spawnSync("bash", ["-c", step.cmd], { cwd: racine, stdio: ["ignore", sortie, sortie] });
     return { exit: passage.status, coupure: passage.signal ?? passage.error?.code, journal };
   } finally {
     closeSync(sortie);
-    restaurer(sauvegarde);
   }
 };
 
-const contrePreuve = (chemin, id, racine) => {
+const geler = (chemin, id, racine) => {
   const document = documentDe(chemin);
   const { lot, step } = stepDe(document, id);
   if (!step) return { sortie: `${aucuneStep(id, chemin)}\n`, code: 2 };
-  if (!step.cmd) return { sortie: `${id}: the counter-proof needs cmd in the step\n`, code: 2 };
-  if (!step.avant) return { sortie: `${id} has no before-state: the step is frozen with --gel ${id} before the production\n`, code: 2 };
-  let passage;
-  try {
-    passage = jouerSurLAvant(racine, step, chemin);
-  } catch (panne) {
-    return { sortie: `${id} counter-proof impossible: ${panne.message}; nothing is touched or written\n`, code: 2 };
-  }
-  const { exit, coupure, journal } = passage;
-  if (exit === null) return { sortie: `${id} counter-proof: ${step.cmd} cut by ${coupure} (log ${journal}): it is not played, nothing is written\n`, code: 2 };
+  if (!step.cmd) return { sortie: `${id}: the freeze plays cmd, the step has none\n`, code: 2 };
+  const absent = lot.mode === "refactor" ? undefined : (step.prod ?? []).find((fichier) => !existsSync(join(racine, fichier)));
+  if (absent) return { sortie: `${id}: ${absent} does not exist: a new module is frozen through its exported skeleton returning a neutral value\n`, code: 2 };
+  const { exit, coupure, journal } = jouer(racine, step);
+  if (exit === null) return { sortie: `${id} not frozen: ${step.cmd} cut by ${coupure} (log ${journal})\n`, code: 2 };
   const cause = exit === 0 ? null : causeDuRouge(readFileSync(journal, "utf8"));
-  step.contre_preuve = { exit, cause, empreinte: empreinteDeLaStep(step, racine) };
+  const ecart = ecartALAttendu(lot.mode, { exit, cause });
+  if (ecart !== null) return { sortie: `${id} not frozen: ${step.cmd} ${ecart} (log ${journal})\n`, code: 1 };
+  step.sha_test = empreinteDuFichier(racine, cheminDe(step.test));
+  step.avant = Object.fromEntries(
+    (step.prod ?? []).map((fichier) => [fichier, existsSync(join(racine, fichier)) ? ranger(chemin, readFileSync(join(racine, fichier))) : null]),
+  );
+  step.vu_au_gel = { exit, cause, cmd: step.cmd };
   ecrireLeDocument(chemin, document);
-  const ecart = ecartALAttendu(lot.mode, step.contre_preuve);
-  const rouge =
-    cause === null ? "" : `, ${{ chargement: "loading red", assertion: "assertion red", inconnue: "red of unknown cause: check that it comes from the rule's assertion" }[cause]}`;
-  return { sortie: `${id} counter-proof: ${step.cmd} → EXIT=${exit}${rouge} (log ${journal})${ecart === null ? "" : ` — ${ecart}`}\n`, code: ecart === null ? 0 : 1 };
+  const rouge = cause === null ? "" : `, ${ROUGES[cause]}`;
+  return {
+    sortie: `${id} frozen: ${step.cmd} → EXIT=${exit}${rouge} (log ${journal}); sha_test ${step.sha_test}, before-state of ${Object.keys(step.avant).length} file(s)\n`,
+    code: 0,
+  };
 };
 
 const SUFFIXE_DE_TASKLIST = ".tasklist.json";
@@ -315,11 +251,8 @@ if (lanceDirectement(import.meta.url)) {
     process.exit(2);
   }
   const racine = racineDuLot(lotsDe(chemin)[0], chemin, process.cwd());
-  const restaures = restaurerUneContrePreuveInterrompue(chemin);
-  if (restaures.length > 0) process.stdout.write(`restored after an interrupted counter-proof: ${restaures.join(", ")}\n`);
-  const commandes = { "--gel": geler, "--contre-preuve": contrePreuve };
-  if (Object.hasOwn(commandes, option)) {
-    const { sortie, code } = commandes[option](chemin, id, racine);
+  if (option === "--gel") {
+    const { sortie, code } = geler(chemin, id, racine);
     process.stdout.write(sortie);
     process.exit(code);
   }

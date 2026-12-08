@@ -7,7 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { empreinteDeLaStep, empreinteDuLot } from "../skills/livrer/scripts/etat-du-lot.mjs";
+import { empreinteDuLot } from "../skills/livrer/scripts/etat-du-lot.mjs";
 import { rappelDeCloture, refusDeLaReponse, refusDuLivre } from "./garde-de-la-reponse.mjs";
 
 const depotLivre = () => {
@@ -21,10 +21,20 @@ const depotLivre = () => {
     mode: "bug",
     contrat: { valide: "Tim : « ok »", critique: { status: "CLEAR" } },
     carte: { prod: ["a.mjs"], tests: ["a.test.mjs"] },
-    steps: [{ id: "S1", test: "a.test.mjs :: a", prod: ["a.mjs"], etat: "vert", sha_test: shaTest, preuve: "ROUGE · VERT EXIT=0" }],
+    steps: [
+      {
+        id: "S1",
+        test: "a.test.mjs :: a",
+        prod: ["a.mjs"],
+        cmd: "node --test a.test.mjs",
+        etat: "vert",
+        sha_test: shaTest,
+        vu_au_gel: { exit: 1, cause: "assertion", cmd: "node --test a.test.mjs" },
+        preuve: "ROUGE · VERT EXIT=0",
+      },
+    ],
     final: { audit: { shortstat: "1 file", duplications: "0", jumelles: "aucune", familles: "aucune autre occurrence", orphelins: "SANS_LECTEUR=0" }, breaker: { status: "CLEAR" } },
   };
-  lot.steps[0].contre_preuve = { exit: 1, cause: "assertion", empreinte: empreinteDeLaStep(lot.steps[0], racine) };
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
   const tasklist = join(racine, "..", `${racine.split("/").pop()}-a.tasklist.json`);
   writeFileSync(tasklist, JSON.stringify(lot));
@@ -337,7 +347,7 @@ test("un LIVRÉ se juge dans le dépôt que nomme sa task list, même quand la s
   writeFileSync(tasklist, JSON.stringify({ ...lot, depot: basename(racine) }));
   assert.equal(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription), null);
   writeFileSync(join(racine, "a.mjs"), "export const a = 2;\n");
-  assert.match(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription) ?? "", /S1 moved since its counter-proof/);
+  assert.match(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription) ?? "", /the batch moved since the breaker's judgement/);
 });
 
 test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un LIVRÉ livrable", () => {
@@ -353,7 +363,6 @@ test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un L
   assert.equal(refus.status, 2);
   assert.match(refus.stderr, /the batch moved since the breaker's judgement/);
   assert.doesNotMatch(refus.stderr, /audit and revalidate/);
-  lot.steps[0].contre_preuve.empreinte = empreinteDeLaStep(lot.steps[0], racine);
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
   writeFileSync(tasklist, JSON.stringify(lot));
   assert.equal(fin().status, 0);
