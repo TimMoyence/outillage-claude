@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { identifiantsCherchesParMot } from "../../../hooks/graphe.mjs";
 import { lanceDirectement } from "../../../hooks/lancement.mjs";
 import { carnetGlobal } from "./verifier.mjs";
 
@@ -47,6 +48,29 @@ const corrige = (texte) => [...texte.toLowerCase().matchAll(/[\p{L}'’]+/gu)].s
 
 const sansCollage = (texte) => texte.replace(/<pasted_content[^>]*>[\s\S]*?<\/pasted_content[^>]*>/g, "…").trim();
 
+const RECHERCHES_DU_GRAPHE = "query|context|impact|detect[-_]changes|trace|cypher|explain|api_impact|route_map|shape_check";
+const OUTIL_DU_GRAPHE = new RegExp(`gitnexus__(${RECHERCHES_DU_GRAPHE})$`);
+const COMMANDE_DU_GRAPHE = new RegExp(`(gitnexus(@\\S+)?|run\\.cjs)\\s+(${RECHERCHES_DU_GRAPHE})\\b`);
+const EDITIONS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+
+const suivreLeGraphe = (compte, session, contenu) => {
+  for (const bloc of Array.isArray(contenu) ? contenu : []) {
+    if (bloc?.type !== "tool_use" || session.vus.has(bloc.id)) continue;
+    session.vus.add(bloc.id);
+    const commande = bloc.name === "Bash" ? String(bloc.input?.command ?? "") : "";
+    if (OUTIL_DU_GRAPHE.test(bloc.name ?? "") || COMMANDE_DU_GRAPHE.test(commande)) {
+      compte.graphe += 1;
+      session.grapheVu ||= !session.edite;
+    } else if (identifiantsCherchesParMot(commande).length > 0) {
+      compte.grepParMot += 1;
+    } else if (EDITIONS.has(bloc.name) && !session.edite && !String(bloc.input?.file_path ?? bloc.input?.notebook_path ?? "").endsWith(".md")) {
+      session.edite = true;
+      compte.editions += 1;
+      compte.grapheAvantEdition += session.grapheVu ? 1 : 0;
+    }
+  }
+};
+
 export function retoursDepuis(depuis) {
   const projets = join(homedir(), ".claude", "projects");
   const parProjet = new Map();
@@ -58,13 +82,18 @@ export function retoursDepuis(depuis) {
       const chemin = join(projets, projet, fichier);
       if (statSync(chemin).mtime <= depuis) continue;
       transcripts += 1;
-      const compte = parProjet.get(projet) ?? { messages: 0, corrections: 0, interruptions: 0, refusals: 0 };
+      const compte = parProjet.get(projet) ?? { messages: 0, corrections: 0, interruptions: 0, refusals: 0, graphe: 0, grepParMot: 0, editions: 0, grapheAvantEdition: 0 };
       parProjet.set(projet, compte);
+      const session = { vus: new Set(), grapheVu: false, edite: false };
       for (const ligne of readFileSync(chemin, "utf8").split("\n")) {
         let entree;
         try {
           entree = JSON.parse(ligne);
         } catch {
+          continue;
+        }
+        if (entree?.type === "assistant" && !entree.isSidechain) {
+          suivreLeGraphe(compte, session, entree.message?.content);
           continue;
         }
         if (entree?.type !== "user" || entree.isSidechain || entree.isMeta) continue;
@@ -103,6 +132,15 @@ export function rapport(depuis, { transcripts, parProjet, refus, corrections }) 
     ...[...parProjet]
       .sort((a, b) => b[1].messages - a[1].messages)
       .map(([p, c]) => `- ${p}: ${c.messages} messages, ${c.corrections} corrections, ${c.interruptions} interruptions, ${c.refusals} refusals`),
+    "",
+    "## GitNexus graph against word search by git grep",
+    ...[...parProjet]
+      .filter(([, c]) => c.graphe + c.grepParMot > 0)
+      .sort((a, b) => b[1].grepParMot - a[1].grepParMot)
+      .map(
+        ([p, c]) =>
+          `- ${p}: ${c.graphe} graph searches, ${c.grepParMot} git grep word searches on an identifier, ${c.grapheAvantEdition}/${c.editions} sessions consulted the graph before their first code edit`,
+      ),
     "",
     "## Guard refusals, most frequent first",
     ...[...refus].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([forme, n]) => `- ${n} × ${forme}`),

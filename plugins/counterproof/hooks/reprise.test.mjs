@@ -161,37 +161,48 @@ test("apres une compaction, la step en cours des task lists tenues dans la sessi
 const INDEXE = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const HEAD = "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-test("un depot indexe a jour fait passer toute recherche de code par le graphe, repo nomme", () => {
+const rafraichissement = (etat) => {
+  const appels = [];
+  return { appels, rafraichir: (racine) => (appels.push(racine), { etat, journal: "/journaux/compta.log" }) };
+};
+
+test("un depot indexe a jour fait passer toute recherche de code par le graphe, repo nomme, sans rien rafraichir", () => {
   const { racine } = depot();
   statut({ status: "up-to-date", index: { commit: HEAD }, current: { commit: HEAD } });
-  const contexte = contexteDeReprise(racine, "compta", "Tim");
+  const { appels, rafraichir } = rafraichissement("lance");
+  const contexte = contexteDeReprise(racine, "compta", "Tim", rafraichir);
   assert.match(contexte, /^Tim is the human who decides/);
   assert.match(contexte, /GitNexus graph of the repository up to date\./);
   assert.ok(contexte.includes(`repo="${racine}"`), contexte);
   assert.match(contexte, /query .* context .* impact .* detect_changes/);
-  assert.doesNotMatch(contexte, /analyze/);
+  assert.doesNotMatch(contexte, /refresh/);
+  assert.deepEqual(appels, []);
 });
 
-test("un index au commit de HEAD dont l'arbre de travail a derive est en retard", () => {
+test("un index au commit de HEAD dont l'arbre de travail a derive est en retard et se rafraichit", () => {
   const { racine } = depot();
   statut({ status: "stale", index: { commit: HEAD }, current: { commit: HEAD }, contentDrift: { status: "drifted", counts: { changed: 3, added: 1, deleted: 0 } } });
-  const contexte = contexteDeReprise(racine, "compta", "Tim");
+  const { appels, rafraichir } = rafraichissement("lance");
+  const contexte = contexteDeReprise(racine, "compta", "Tim", rafraichir);
   assert.match(contexte, /behind \(indexed at 2222222, HEAD 2222222, 4 files modified since the index\)/);
-  assert.match(contexte, /`gitnexus analyze --index-only --embeddings 0` runs in the background before the first search/);
+  assert.match(contexte, /refresh launched in the background \(journal \/journaux\/compta\.log\)/);
+  assert.deepEqual(appels, [racine]);
 });
 
-test("un index en retard sur HEAD se rafraichit en arriere-plan avant la premiere recherche", () => {
+test("un index en retard sur HEAD lance son rafraichissement des l'ouverture, et un rafraichissement en cours se dit tel", () => {
   const { racine } = depot();
   statut({ status: "stale", index: { commit: INDEXE }, current: { commit: HEAD }, contentDrift: { status: "not-checked" } });
-  const contexte = contexteDeReprise(racine, "compta", "Tim");
-  assert.match(contexte, /behind \(indexed at 1111111, HEAD 2222222\): `gitnexus analyze --index-only --embeddings 0` runs in the background before the first search/);
-  assert.doesNotMatch(contexte, /files modified/);
+  const lance = contexteDeReprise(racine, "compta", "Tim", rafraichissement("lance").rafraichir);
+  assert.match(lance, /behind \(indexed at 1111111, HEAD 2222222\): refresh launched in the background \(journal \/journaux\/compta\.log\); until it ends, a graph verdict on recent symbols is confirmed by grep\./);
+  assert.doesNotMatch(lance, /files modified/);
+  const enCours = contexteDeReprise(racine, "compta", "Tim", rafraichissement("en-cours").rafraichir);
+  assert.match(enCours, /behind \(indexed at 1111111, HEAD 2222222\): refresh already running \(journal \/journaux\/compta\.log\)/);
 });
 
 test("une derive que GitNexus n'a pas comptee ne s'affiche pas comme un compte", () => {
   const { racine } = depot();
   statut({ status: "stale", index: { commit: HEAD }, current: { commit: HEAD }, contentDrift: { status: "current" } });
-  const contexte = contexteDeReprise(racine, "compta", "Tim");
+  const contexte = contexteDeReprise(racine, "compta", "Tim", rafraichissement("lance").rafraichir);
   assert.match(contexte, /behind \(indexed at 2222222, HEAD 2222222\): /);
   assert.doesNotMatch(contexte, /files modified/);
 });

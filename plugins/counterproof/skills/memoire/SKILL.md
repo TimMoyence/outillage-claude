@@ -38,7 +38,8 @@ It refuses, in each notebook: an unrouted note, a dead link, a missing field, a 
 
 Claude Code deletes transcripts after `cleanupPeriodDays`: the review runs before. The session start reminds the human when the last one is over seven days old.
 
-1. `node ${CLAUDE_PLUGIN_ROOT}/skills/memoire/scripts/retours.mjs`: per project, the human's corrections, the interruptions and the guard refusals since the last review.
+1. `node ${CLAUDE_PLUGIN_ROOT}/skills/memoire/scripts/retours.mjs`: per project, the human's corrections, the interruptions, the guard refusals since the last review, and the GitNexus graph against `git grep` word searches on an identifier, with the sessions that consulted the graph before their first code edit.
 2. Each correction is triaged to the lowest rung that would have prevented it (list above): a guard or a test when the move can be refused mechanically, a skill when it is a method, a note when it is a preference. A correction already held by a rung, yet repeated, means that rung is not read at the right moment: fix the rung, never add a note beside it.
 3. A guard refusal repeated across sessions is a form the agent does not know before trying: the fix goes into the rule or the skill that leads to the move, not into the guard.
-4. `node ${CLAUDE_PLUGIN_ROOT}/skills/memoire/scripts/retours.mjs --marquer` dates the review once its triage is written.
+4. A project where word searches outnumber the graph, or where under half the editing sessions consulted it first, has a rung that sends to `git grep` before the graph (its `CLAUDE.md`, its `.claude/livrer.md`, a skill): that rung is rewritten.
+5. `node ${CLAUDE_PLUGIN_ROOT}/skills/memoire/scripts/retours.mjs --marquer` dates the review once its triage is written.

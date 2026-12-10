@@ -10,6 +10,7 @@ import { derniereRevue } from "../skills/memoire/scripts/retours.mjs";
 import { carnetGlobal, griefsDeLaSession } from "../skills/memoire/scripts/verifier.mjs";
 import { depotDe } from "./depots.mjs";
 import { tasklistsDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
+import { annonceDuRafraichissement, rafraichirLIndex } from "./graphe.mjs";
 import { lanceDirectement } from "./lancement.mjs";
 import { initialiserLesReglages, reglagesDe } from "./reglages.mjs";
 
@@ -66,7 +67,7 @@ const tasklistsOuvertes = (racine, nom) => {
     .flatMap(({ chemin, garde }) => lotsDu(chemin).filter(garde).map((lot) => `- ${chemin} · lot ${lot.lot} (${lot.mode}) · ${phaseDuLot(lot)}`));
 };
 
-const grapheDu = (racine) => {
+const grapheDu = (racine, rafraichir) => {
   let statut;
   try {
     statut = JSON.parse(spawnSync("gitnexus", ["status", "--json"], { cwd: racine, encoding: "utf8", timeout: 5000 }).stdout);
@@ -81,9 +82,9 @@ const grapheDu = (racine) => {
   const etat =
     statut.status === "up-to-date"
       ? "up to date"
-      : `behind (indexed at ${statut.index?.commit?.slice(0, 7)}, HEAD ${statut.current?.commit?.slice(0, 7)}${derive}): \`gitnexus analyze --index-only --embeddings 0\` runs in the background before the first search`;
+      : `behind (indexed at ${statut.index?.commit?.slice(0, 7)}, HEAD ${statut.current?.commit?.slice(0, 7)}${derive}): ${annonceDuRafraichissement(rafraichir(racine))}`;
   return [
-    `GitNexus graph of the repository ${etat}. Every code search goes through the gitnexus MCP first, repo="${racine}": query to find by meaning what already exists, context to locate a symbol, impact before modifying it, detect_changes on a diff. Grep and Read come next, for the detail.`,
+    `GitNexus graph of the repository ${etat.replace(/\.$/, "")}. Every code search goes through the gitnexus MCP first, repo="${racine}": query to find by meaning what already exists, context to locate a symbol, impact before modifying it, detect_changes on a diff. Grep and Read come next, for the detail.`,
   ];
 };
 
@@ -123,8 +124,8 @@ const revueDue = (maintenant = new Date()) => {
   return `Transcript review due (last: ${derniere ? derniere.toISOString().slice(0, 10) : "never"}): \`node ${RETOURS}\` lists the corrections since then, and the counterproof:memoire skill triages them. Claude Code deletes transcripts after cleanupPeriodDays.`;
 };
 
-export const contexteDeReprise = (racine, nom, humain) => {
-  const tete = [`${humain} is the human who decides the product and approves push, PR and merge.`, ...grapheDu(racine)].join("\n");
+export const contexteDeReprise = (racine, nom, humain, rafraichir = rafraichirLIndex) => {
+  const tete = [`${humain} is the human who decides the product and approves push, PR and merge.`, ...grapheDu(racine, rafraichir)].join("\n");
   const lignes = tasklistsOuvertes(racine, nom);
   return lignes.length === 0
     ? tete

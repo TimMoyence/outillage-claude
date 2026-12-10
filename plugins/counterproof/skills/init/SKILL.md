@@ -42,7 +42,7 @@ Run every command of `cible` and `typecheck` once on one real file of the reposi
 
 GitNexus gives the code graph that `livrer` searches by meaning. It is optional and licensed PolyForm Noncommercial 1.0.0: commercial use needs a license from its authors. Ask with `AskUserQuestion` whether to install it, naming the license. If yes:
 
-- `npm install -g gitnexus`, then `gitnexus analyze --index-only --embeddings 0` in the background, its duration announced.
+- `npm install -g gitnexus`, then `gitnexus analyze --index-only --drop-embeddings` in the background, its duration announced: the plugin's hooks then keep it fresh with the same command.
 - A `.gitnexusignore` that keeps tests, fixtures and generated files indexed when the repository's `.gitignore` hides them.
 - Delete the `gitnexus-*` skill copies under `.claude/skills/` of the repository: the MCP server's own guidance replaces them.
 

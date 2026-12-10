@@ -65,3 +65,33 @@ test("--marquer date la revue, et la suivante ne relit que les transcripts écri
   const { texte } = lancer(home);
   assert.match(texte, /No transcript written since/);
 });
+
+const outil = (id, name, input) => JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] } });
+
+test("la revue mesure par projet le graphe GitNexus contre le git grep par mot, et les sessions qui le consultent avant d'editer", () => {
+  const { home } = poste();
+  const projet = join(home, ".claude", "projects", "-Users-tim-compta");
+  writeFileSync(
+    join(projet, "s2.jsonl"),
+    [
+      outil("a", "mcp__plugin_counterproof_gitnexus__context", { name: "tauxDeMarque" }),
+      outil("a", "mcp__plugin_counterproof_gitnexus__context", { name: "tauxDeMarque" }),
+      outil("b", "Bash", { command: "node .gitnexus/run.cjs impact tauxDeMarque -r compta 2>/dev/null" }),
+      outil("c", "Bash", { command: "node .gitnexus/run.cjs analyze --index-only" }),
+      outil("d", "Edit", { file_path: "/r/src/marge.ts" }),
+      outil("e", "Bash", { command: "git grep -n -w partsAuPourcent" }),
+    ].join("\n"),
+  );
+  writeFileSync(
+    join(projet, "s3.jsonl"),
+    [
+      outil("f", "Bash", { command: 'git grep -n -w -E "corrigerLesPieces|AUCUNE_DECISION"' }),
+      outil("g", "Write", { file_path: "/r/src/piece.ts" }),
+      outil("h", "mcp__gitnexus__query", { query: "pieces" }),
+    ].join("\n"),
+  );
+  writeFileSync(join(projet, "s4.jsonl"), outil("i", "Edit", { file_path: "/r/docs/notes.md" }));
+  const { texte } = lancer(home);
+  assert.match(texte, /## GitNexus graph against word search by git grep/);
+  assert.match(texte, /- -Users-tim-compta: 3 graph searches, 2 git grep word searches on an identifier, 1\/2 sessions consulted the graph before their first code edit/);
+});
