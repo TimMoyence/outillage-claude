@@ -160,6 +160,13 @@ test("un rouge de chargement ne se gèle pas : squelette vide ou sans le symbole
   assert.equal(stepDe(tasklist).vu_au_gel.cause, "assertion");
 });
 
+test("une ressource que le navigateur ne charge pas est l'effet de la regle, pas un module absent", () => {
+  const parcours =
+    "  ✘  1 [chromium] › capture.spec.ts:39:7 › chaque capture se charge\n    Error: expect(received).toEqual(expected) // deep equality\n    +     \"chargee\": false,\n    error · Failed to load resource: the server responded with a status of 404 (Not Found) (http://localhost:8090/nouveautes/a.png)\n";
+  assert.equal(causeDuRouge(parcours), "assertion");
+  assert.equal(causeDuRouge(" FAIL  a.test.ts\nError: Failed to load url ./absent.ts (resolved id: ./absent.ts)\n"), "chargement");
+});
+
 test("la cause du rouge se lit sur l'en-tete de l'erreur, jamais dans l'extrait de code", () => {
   const vitestTypeError =
     " FAIL  heures.test.mjs > total\nTypeError: Cannot destructure property 'total' of 'heures(...)' as it is undefined.\n ❯ heures.test.mjs:4:11\n      2| test('total', () => {\n      4|   const { total } = heures([7, 7]);\n      5|   expect(total).toBe(14);\n";
@@ -295,6 +302,78 @@ test("changer la commande d'une step après son gel la rend caduque", () => {
   const lot = lotVert(racine);
   lot.steps[0].cmd = "true";
   assert.match(griefsDuLivrable(lot, racine).join("\n"), /S1: the command moved since its freeze/);
+});
+
+const regelDe = (racine, tasklist) => etat(racine, tasklist, "--regel", "S1");
+const CODE = "export const heures = () => 8;\n";
+const RETOUCHE = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { heures } from './heures.mjs';\n\ntest('pause : la pause se déduit', () => {\n  assert.equal(heures(), 8);\n});\n";
+
+test("un test retouché après son gel se regèle s'il échoue encore sur la production d'avant, puis la production revient", () => {
+  const { racine, tasklist } = depotAvecBase(TEST_DE_LA_REGLE);
+  const avant = stepDe(tasklist).avant;
+  writeFileSync(join(racine, "heures.test.mjs"), RETOUCHE);
+  const regel = regelDe(racine, tasklist);
+  assert.equal(regel.status, 0, regel.stdout + regel.stderr);
+  assert.match(regel.stdout, /S1 refrozen: node --test heures\.test\.mjs → EXIT=1, assertion red on the production before the code/);
+  assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), CODE);
+  const step = stepDe(tasklist);
+  assert.equal(step.sha_test, empreinteDe(racine, "heures.test.mjs"));
+  assert.deepEqual(step.avant, avant);
+  assert.deepEqual([step.etat, step.preuve], ["rouge", null]);
+  assert.deepEqual(step.vu_au_gel, { exit: 1, cause: "assertion", cmd: COMMANDE, regel: true });
+});
+
+test("un test assoupli après son gel ne se regèle pas : il passe sur la production d'avant", () => {
+  const { racine, tasklist } = depotAvecBase(TEST_DE_LA_REGLE);
+  const sha = stepDe(tasklist).sha_test;
+  writeFileSync(join(racine, "heures.test.mjs"), TEST_QUI_PASSE_TOUJOURS);
+  const regel = regelDe(racine, tasklist);
+  assert.equal(regel.status, 1, regel.stdout);
+  assert.match(regel.stdout, /S1 not refrozen: node --test heures\.test\.mjs passes before the step's code, the test does not prove the rule/);
+  assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), CODE);
+  assert.equal(stepDe(tasklist).sha_test, sha);
+});
+
+test("un fichier qu'une voisine écrit pendant le rejeu reste tel qu'elle l'a laissé, et le code de la step est rangé à part", () => {
+  const { racine, tasklist } = depotAvecBase(TEST_DE_LA_REGLE);
+  const sha = stepDe(tasklist).sha_test;
+  writeFileSync(join(racine, "heures.test.mjs"), RETOUCHE);
+  const VOISINE = "export const heures = () => 9;\n";
+  avecCommande(tasklist, `printf '%s\\n' 'export const heures = () => 9;' > heures.mjs; ${COMMANDE}`);
+  const regel = regelDe(racine, tasklist);
+  assert.equal(regel.status, 2, regel.stdout);
+  const copie = /heures\.mjs \(the step's code kept in (\S+)\) changed during the replay/.exec(regel.stdout)?.[1];
+  assert.ok(copie, regel.stdout);
+  assert.equal(readFileSync(copie, "utf8"), CODE);
+  assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), VOISINE);
+  assert.equal(stepDe(tasklist).sha_test, sha);
+});
+
+test("en refactor, le regel exige le test vert sur l'existant d'avant, et renvoie la step à faire", () => {
+  const { racine, tasklist } = depotAvantLeCode(TEST_DE_LA_REGLE, "refactor", CODE);
+  assert.equal(gelDe(racine, tasklist).status, 0);
+  writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 4 + 4;\n");
+  writeFileSync(join(racine, "heures.test.mjs"), RETOUCHE);
+  const regel = regelDe(racine, tasklist);
+  assert.equal(regel.status, 0, regel.stdout);
+  assert.match(regel.stdout, /S1 refrozen: node --test heures\.test\.mjs → EXIT=0 on the production before the code/);
+  assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), "export const heures = () => 4 + 4;\n");
+  assert.equal(stepDe(tasklist).etat, "todo");
+});
+
+test("le regel ne vaut que pour une step gelée, sur les fichiers dont le juge garde l'état d'avant", () => {
+  const jamais = depotAvantLeCode(TEST_DE_LA_REGLE);
+  const refus = regelDe(jamais.racine, jamais.tasklist);
+  assert.equal(refus.status, 2);
+  assert.match(refus.stdout, /S1 was never frozen: freeze it with --gel/);
+  const { racine, tasklist } = depotAvecBase(TEST_DE_LA_REGLE);
+  const lot = JSON.parse(readFileSync(tasklist, "utf8"));
+  lot.steps[0].prod.push("pause.mjs");
+  writeFileSync(tasklist, JSON.stringify(lot, null, 2));
+  writeFileSync(join(racine, "pause.mjs"), "export const pause = 1;\n");
+  const sansAvant = regelDe(racine, tasklist);
+  assert.equal(sansAvant.status, 2);
+  assert.match(sansAvant.stdout, /S1: pause\.mjs has no before-state: a file added to prod after the freeze is frozen with --gel before its code/);
 });
 
 test("le code écrit après le gel ne rend pas la step caduque : seul le breaker juge le lot qui bouge", () => {

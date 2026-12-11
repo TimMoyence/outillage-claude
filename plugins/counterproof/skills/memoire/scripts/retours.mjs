@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { identifiantsCherchesParMot } from "../../../hooks/graphe.mjs";
-import { lanceDirectement } from "../../../hooks/lancement.mjs";
+import { commandeDe } from "../../../hooks/fichiers-du-tour.mjs";
+import { lanceDirectement, ouVide } from "../../../hooks/lancement.mjs";
 import { carnetGlobal } from "./verifier.mjs";
 
 export const JOURS_DE_RETENUE = 14;
@@ -12,6 +13,8 @@ const marque = () => join(carnetGlobal(), ".revue-des-retours");
 const MOTS = new Set(["non", "faux", "pourquoi", "arrête", "arrete", "stop", "jamais", "encore", "inutile", "horrible", "nul", "no", "wrong", "why", "never", "again"]);
 const LOCUTIONS = /tu n'as|tu n’as|je t'ai|je t’ai|on avait dit|n'importe quoi|i told you|you didn't|don't/i;
 const REFUS = /\[((?:garde-[a-z-]+)|fin-de-tour)\] (refused|refus)\s*:\s*([^\n]{0,140})/;
+const RETOUR_DE_FIN_DE_TOUR = /^\s*Stop hook feedback/;
+const REFUS_DE_FIN_DE_TOUR = /\[((?:garde-[a-z-]+)|fin-de-tour)\] ([^\n]{0,140})/g;
 
 export function derniereRevue() {
   try {
@@ -22,13 +25,7 @@ export function derniereRevue() {
   }
 }
 
-const entreesDe = (dossier) => {
-  try {
-    return readdirSync(dossier);
-  } catch {
-    return [];
-  }
-};
+const entreesDe = ouVide(readdirSync);
 
 const texteTape = (contenu) =>
   typeof contenu === "string"
@@ -57,7 +54,7 @@ const suivreLeGraphe = (compte, session, contenu) => {
   for (const bloc of Array.isArray(contenu) ? contenu : []) {
     if (bloc?.type !== "tool_use" || session.vus.has(bloc.id)) continue;
     session.vus.add(bloc.id);
-    const commande = bloc.name === "Bash" ? String(bloc.input?.command ?? "") : "";
+    const commande = commandeDe(bloc);
     if (OUTIL_DU_GRAPHE.test(bloc.name ?? "") || COMMANDE_DU_GRAPHE.test(commande)) {
       compte.graphe += 1;
       session.grapheVu ||= !session.edite;
@@ -96,14 +93,21 @@ export function retoursDepuis(depuis) {
           suivreLeGraphe(compte, session, entree.message?.content);
           continue;
         }
-        if (entree?.type !== "user" || entree.isSidechain || entree.isMeta) continue;
+        if (entree?.type !== "user" || entree.isSidechain) continue;
         const contenu = entree.message?.content;
+        const compter = (forme) => {
+          compte.refusals += 1;
+          const generique = forme.replace(/`[^`]*`/g, "`…`");
+          refus.set(generique, (refus.get(generique) ?? 0) + 1);
+        };
+        if (entree.isMeta) {
+          const retour = texteTape(contenu);
+          if (RETOUR_DE_FIN_DE_TOUR.test(retour)) for (const [, garde, texte] of retour.matchAll(REFUS_DE_FIN_DE_TOUR)) compter(`[${garde}] ${texte}`);
+          continue;
+        }
         for (const resultat of resultatsEnErreur(contenu)) {
           const m = REFUS.exec(resultat);
-          if (!m) continue;
-          compte.refusals += 1;
-          const forme = `[${m[1]}] ${m[2]}: ${m[3].replace(/`[^`]*`/g, "`…`")}`;
-          refus.set(forme, (refus.get(forme) ?? 0) + 1);
+          if (m) compter(`[${m[1]}] ${m[2]}: ${m[3]}`);
         }
         const texte = texteTape(contenu).trim();
         if (texte === "" || texte.startsWith("<") || texte.startsWith("This session is being continued")) continue;

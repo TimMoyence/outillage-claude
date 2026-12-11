@@ -11,16 +11,10 @@ import { carnetGlobal, griefsDeLaSession } from "../skills/memoire/scripts/verif
 import { depotDe } from "./depots.mjs";
 import { tasklistsDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
 import { annonceDuRafraichissement, rafraichirLIndex } from "./graphe.mjs";
-import { lanceDirectement } from "./lancement.mjs";
+import { lanceDirectement, ouVide } from "./lancement.mjs";
 import { initialiserLesReglages, reglagesDe } from "./reglages.mjs";
 
-const lotsDu = (chemin) => {
-  try {
-    return lotsDe(chemin);
-  } catch {
-    return [];
-  }
-};
+const lotsDu = ouVide(lotsDe);
 
 const lister = (dossier) => {
   try {

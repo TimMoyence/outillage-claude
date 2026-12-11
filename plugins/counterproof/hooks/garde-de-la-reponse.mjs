@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { griefsDuLivrable, lotsDe, racineDuLot, supprimerLaTasklist } from "../skills/livrer/scripts/etat-du-lot.mjs";
 import { depotDe } from "./depots.mjs";
-import { annonceLivre, annonceUnVerdict, ETIQUETTE_DE_LA_GARDE, fichiersDuTour, livrerEnCours, tasklistsDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
+import { annonceLivre, annonceUnVerdict, ETIQUETTE_DE_LA_GARDE, fichiersDuTour, livrerEnCours, tasklistsDeLaSession, transcriptionDe, travauxEnFond } from "./fichiers-du-tour.mjs";
 import { lanceDirectement } from "./lancement.mjs";
 import { HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
 
@@ -157,7 +157,7 @@ const ecritDuCode = (ecrits) => ecrits.some((chemin) => CODE.test(chemin));
 const rapportManquant = (ecrits, message) =>
   !ecritDuCode(ecrits) || annonceUnVerdict(message)
     ? null
-    : "Under livrer, a turn that wrote code closes on the skill's report, titled `## Delivered — <screen>` when `etat-du-lot.mjs` judges its task list LIVRABLE, or `## Blocked — <screen>` with its question. Keep looping until then.";
+    : "Under livrer, a turn that wrote code closes on the skill's report, titled `## Delivered — <screen>` when `etat-du-lot.mjs` judges its task list LIVRABLE, or `## Blocked — <screen>` with its question. Keep looping until then; a turn that only waits for a background breaker or command ends by naming what runs, and its notification brings you back.";
 
 export const rappelDeCloture = (ecrits, dupAst) => {
   if (!ecritDuCode(ecrits)) return null;
@@ -194,7 +194,13 @@ function juger() {
     const refusDeLaProse = () => {
       const ecrits = codeEcritDuTour(transcription, racine);
       const cloture =
-        relance || annonceLivre(message) ? null : livrerEnCours(transcription) ? rapportManquant(ecrits, message) : rappelDeCloture(ecrits, exposeDupAst(depot));
+        relance || annonceLivre(message)
+          ? null
+          : livrerEnCours(transcription)
+            ? travauxEnFond(entree)
+              ? null
+              : rapportManquant(ecrits, message)
+            : rappelDeCloture(ecrits, exposeDupAst(depot));
       return [refusDeLaReponse(message, reglagesDe().humain), cloture];
     };
     const refus = [...(dejaRefusee ? [] : refusDeLaProse()), refusDuLivre(message, depot, transcription)].filter((raison) => raison !== null);

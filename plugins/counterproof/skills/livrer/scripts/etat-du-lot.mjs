@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { depotDe } from "../../../hooks/depots.mjs";
 import { lanceDirectement } from "../../../hooks/lancement.mjs";
@@ -53,7 +53,7 @@ const LIAISON_NETTE = "\\(0 ?, ?[\\w$]+\\.[\\w$]+\\)|(?:__vite_ssr_import_\\d+__
 const LIAISON_NUE = "(?:[\\w$]+_\\d+|import_[\\w$]+)\\.[\\w$]+";
 const LIAISON_D_IMPORT_ABSENTE = `(?:${LIAISON_NETTE}) is not a (?:function|constructor)|(?:${LIAISON_NUE}) is not a constructor|Class extends value undefined is not a constructor|Element type is invalid: .+ but got: undefined|NG0919: Cannot read @\\w+ metadata`;
 const CHARGEMENT = new RegExp(
-  `${EN_TETE}(?:ReferenceError|SyntaxError)\\b|${LIAISON_D_IMPORT_ABSENTE}|ERR_MODULE_NOT_FOUND|Cannot find module|Failed to (?:load|resolve)|Transform failed|error TS\\d+`,
+  `${EN_TETE}(?:ReferenceError|SyntaxError)\\b|${LIAISON_D_IMPORT_ABSENTE}|ERR_MODULE_NOT_FOUND|Cannot find module|Failed to (?:load(?! resource)|resolve)|Transform failed|error TS\\d+`,
   "m",
 );
 const ASSERTION = new RegExp(
@@ -215,27 +215,90 @@ const jouer = (racine, step) => {
   }
 };
 
-const geler = (chemin, id, racine) => {
+const refus = (sortie, code = 2) => ({ sortie: `${sortie}\n`, code });
+
+const stepAJouer = (chemin, id) => {
   const document = documentDe(chemin);
   const { lot, step } = stepDe(document, id);
-  if (!step) return { sortie: `${aucuneStep(id, chemin)}\n`, code: 2 };
-  if (!step.cmd) return { sortie: `${id}: the freeze plays cmd, the step has none\n`, code: 2 };
-  const absent = lot.mode === "refactor" ? undefined : (step.prod ?? []).find((fichier) => !existsSync(join(racine, fichier)));
-  if (absent) return { sortie: `${id}: ${absent} does not exist: a new module is frozen through its exported skeleton returning a neutral value\n`, code: 2 };
-  const { exit, coupure, journal } = jouer(racine, step);
-  if (exit === null) return { sortie: `${id} not frozen: ${step.cmd} cut by ${coupure} (log ${journal})\n`, code: 2 };
+  if (!step) return { refus: refus(aucuneStep(id, chemin)) };
+  if (!step.cmd) return { refus: refus(`${id}: the freeze plays cmd, the step has none`) };
+  return { document, lot, step };
+};
+
+const verdictDuJeu = ({ lot, step }, { exit, coupure, journal }, pas) => {
+  if (exit === null) return { refus: refus(`${step.id} ${pas}: ${step.cmd} cut by ${coupure} (log ${journal})`) };
   const cause = exit === 0 ? null : causeDuRouge(readFileSync(journal, "utf8"));
   const ecart = ecartALAttendu(lot.mode, { exit, cause });
-  if (ecart !== null) return { sortie: `${id} not frozen: ${step.cmd} ${ecart} (log ${journal})\n`, code: 1 };
+  return ecart === null ? { cause, rouge: cause === null ? "" : `, ${ROUGES[cause]}` } : { refus: refus(`${step.id} ${pas}: ${step.cmd} ${ecart} (log ${journal})`, 1) };
+};
+
+const geler = (chemin, id, racine) => {
+  const jeu = stepAJouer(chemin, id);
+  if (jeu.refus) return jeu.refus;
+  const { document, lot, step } = jeu;
+  const absent = lot.mode === "refactor" ? undefined : (step.prod ?? []).find((fichier) => !existsSync(join(racine, fichier)));
+  if (absent) return refus(`${id}: ${absent} does not exist: a new module is frozen through its exported skeleton returning a neutral value`);
+  const passage = jouer(racine, step);
+  const verdict = verdictDuJeu(jeu, passage, "not frozen");
+  if (verdict.refus) return verdict.refus;
   step.sha_test = empreinteDuFichier(racine, cheminDe(step.test));
   step.avant = Object.fromEntries(
     (step.prod ?? []).map((fichier) => [fichier, existsSync(join(racine, fichier)) ? ranger(chemin, readFileSync(join(racine, fichier))) : null]),
   );
-  step.vu_au_gel = { exit, cause, cmd: step.cmd };
+  step.vu_au_gel = { exit: passage.exit, cause: verdict.cause, cmd: step.cmd };
   ecrireLeDocument(chemin, document);
-  const rouge = cause === null ? "" : `, ${ROUGES[cause]}`;
   return {
-    sortie: `${id} frozen: ${step.cmd} → EXIT=${exit}${rouge} (log ${journal}); sha_test ${step.sha_test}, before-state of ${Object.keys(step.avant).length} file(s)\n`,
+    sortie: `${id} frozen: ${step.cmd} → EXIT=${passage.exit}${verdict.rouge} (log ${passage.journal}); sha_test ${step.sha_test}, before-state of ${Object.keys(step.avant).length} file(s)\n`,
+    code: 0,
+  };
+};
+
+const contenuActuel = (racine, fichier) => (existsSync(join(racine, fichier)) ? readFileSync(join(racine, fichier)) : null);
+const memeContenu = (a, b) => (a === null || b === null ? a === b : a.equals(b));
+
+const poser = (racine, fichier, contenu) => {
+  if (contenu === null) return rmSync(join(racine, fichier), { force: true });
+  mkdirSync(dirname(join(racine, fichier)), { recursive: true });
+  writeFileSync(join(racine, fichier), contenu);
+};
+
+const jouerSurLAvant = (chemin, racine, step) => {
+  const fichiers = Object.entries(step.avant).map(([fichier, avant]) => ({ fichier, avant: contenuDAvant(chemin, avant), code: contenuActuel(racine, fichier) }));
+  const ecrases = [];
+  try {
+    for (const { fichier, avant } of fichiers) poser(racine, fichier, avant);
+    return { ...jouer(racine, step), ecrases };
+  } finally {
+    for (const { fichier, avant, code } of fichiers) {
+      if (memeContenu(contenuActuel(racine, fichier), avant)) poser(racine, fichier, code);
+      else {
+        const copie = join(mkdtempSync(join(tmpdir(), "regel-")), basename(fichier));
+        writeFileSync(copie, code ?? "");
+        ecrases.push(`${fichier} (the step's code kept in ${copie})`);
+      }
+    }
+  }
+};
+
+const regeler = (chemin, id, racine) => {
+  const jeu = stepAJouer(chemin, id);
+  if (jeu.refus) return jeu.refus;
+  const { document, lot, step } = jeu;
+  if (!step.vu_au_gel || !step.avant) return refus(`${id} was never frozen: freeze it with --gel`);
+  const sansAvant = (step.prod ?? []).find((fichier) => !Object.hasOwn(step.avant, fichier));
+  if (sansAvant) return refus(`${id}: ${sansAvant} has no before-state: a file added to prod after the freeze is frozen with --gel before its code`);
+  const passage = jouerSurLAvant(chemin, racine, step);
+  if (passage.ecrases.length > 0)
+    return refus(`${id} not refrozen: ${passage.ecrases.join(", ")} changed during the replay and stayed as found: re-read it, then merge the step's code back`);
+  const verdict = verdictDuJeu(jeu, passage, "not refrozen");
+  if (verdict.refus) return verdict.refus;
+  step.sha_test = empreinteDuFichier(racine, cheminDe(step.test));
+  step.vu_au_gel = { exit: passage.exit, cause: verdict.cause, cmd: step.cmd, regel: true };
+  step.etat = lot.mode === "refactor" ? "todo" : "rouge";
+  step.preuve = null;
+  ecrireLeDocument(chemin, document);
+  return {
+    sortie: `${id} refrozen: ${step.cmd} → EXIT=${passage.exit}${verdict.rouge} on the production before the code (log ${passage.journal}); sha_test ${step.sha_test}: run cmd on the code, then etat vert and preuve\n`,
     code: 0,
   };
 };
@@ -251,8 +314,8 @@ if (lanceDirectement(import.meta.url)) {
     process.exit(2);
   }
   const racine = racineDuLot(lotsDe(chemin)[0], chemin, process.cwd());
-  if (option === "--gel") {
-    const { sortie, code } = geler(chemin, id, racine);
+  if (option === "--gel" || option === "--regel") {
+    const { sortie, code } = (option === "--gel" ? geler : regeler)(chemin, id, racine);
     process.stdout.write(sortie);
     process.exit(code);
   }

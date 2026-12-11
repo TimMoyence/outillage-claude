@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,6 +52,24 @@ test("les refus d'une garde se regroupent par forme, sans le détail entre accen
   const { home } = poste();
   const { texte } = lancer(home);
   assert.match(texte, /2 × \[garde-du-shell\] refused: heredoc feeding an interpreter\. Use `…`\./);
+});
+
+test("les fins de tour refusées par un hook Stop comptent comme des refus, groupées par forme", () => {
+  const { home, transcript } = poste();
+  const retour = (texte) =>
+    utilisateur(`Stop hook feedback:\n[command hook 1]: ${texte}\n\nThis hook comes from the counterproof@outillage plugin.`, { isMeta: true });
+  appendFileSync(
+    transcript,
+    `\n${[
+      retour("[garde-de-la-reponse] Under livrer, a turn that wrote code closes on the skill's report. Keep looping until then."),
+      retour("[garde-de-la-reponse] Under livrer, a turn that wrote code closes on the skill's report. Keep looping until then."),
+      retour('[garde-de-la-reponse] end of turn refused: an offer or a wait ("J\'attends"). A question to Tim is ASKED.'),
+    ].join("\n")}`,
+  );
+  const { texte } = lancer(home);
+  assert.match(texte, /-Users-tim-compta: 3 messages, 2 corrections, 1 interruptions, 5 refusals/);
+  assert.match(texte, /2 × \[garde-de-la-reponse\] Under livrer, a turn that wrote code closes on the skill's report/);
+  assert.match(texte, /1 × \[garde-de-la-reponse\] end of turn refused: an offer or a wait/);
 });
 
 test("--marquer date la revue, et la suivante ne relit que les transcripts écrits depuis", () => {

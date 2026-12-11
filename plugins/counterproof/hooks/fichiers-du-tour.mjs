@@ -53,6 +53,8 @@ const lignesDe = (transcription, retenue = () => true) => {
 const outilsDe = (ligne) =>
   ligne.type === "assistant" && Array.isArray(ligne.message?.content) ? ligne.message.content.filter((bloc) => bloc?.type === "tool_use") : [];
 
+export const commandeDe = (bloc) => (bloc?.name === "Bash" ? String(bloc.input?.command ?? "") : "");
+
 const cheminEcrit = (bloc) => (OUTILS_QUI_ECRIVENT.has(bloc.name) ? bloc.input?.file_path ?? bloc.input?.notebook_path : undefined);
 
 export const livrerEnCours = (transcription) => {
@@ -85,7 +87,7 @@ const jugeOuEcrit = (commande) => commande.split(JUGE).slice(1).some((appel) => 
 const tasklistsTenues = (bloc) => {
   const ecrit = cheminEcrit(bloc);
   if (ecrit !== undefined) return ecrit.endsWith(".tasklist.json") ? [ecrit] : [];
-  const commande = bloc.name === "Bash" ? String(bloc.input?.command ?? "") : "";
+  const commande = commandeDe(bloc);
   return jugeOuEcrit(commande) ? commande.match(TASKLIST) ?? [] : [];
 };
 
@@ -96,6 +98,44 @@ export const tasklistsDeLaSession = (transcription, depuis = process.cwd()) => {
     .map((chemin) => resolve(depuis, chemin));
   return [...new Set(tenues)].filter((chemin) => existsSync(chemin));
 };
+
+const AGENT_LANCE = /agentId: (\w+)/;
+const COMMANDE_LANCEE = /Command running in background with ID: (\w+)/;
+const FIN_DE_TACHE = /<task-id>(\w+)<\/task-id>(?:(?!<\/task-notification>)[\s\S])*?<status>(?:completed|failed|killed|stopped)<\/status>/g;
+const FINIES = new Set(["completed", "failed", "killed", "stopped"]);
+const COMMIT = /\bgit\s+(?:-\S+\s+)*commit\b/;
+
+const resultatsDe = (ligne) =>
+  ligne.type === "user" && Array.isArray(ligne.message?.content)
+    ? ligne.message.content
+        .filter((bloc) => bloc?.type === "tool_result")
+        .map((bloc) => ({ id: bloc.tool_use_id, texte: typeof bloc.content === "string" ? bloc.content : texteDe(bloc.content) }))
+    : [];
+
+const attendus = (transcription) => {
+  const lancees = new Map();
+  const ouverts = new Set();
+  for (const ligne of lignesDe(transcription)) {
+    for (const bloc of outilsDe(ligne)) {
+      lancees.set(bloc.id, bloc);
+      if (bloc.name === "SendMessage" && bloc.input?.to) ouverts.add(String(bloc.input.to));
+    }
+    for (const { id, texte } of resultatsDe(ligne)) {
+      const agent = AGENT_LANCE.exec(texte)?.[1];
+      const commande = COMMANDE_LANCEE.exec(texte)?.[1];
+      if (agent) ouverts.add(agent);
+      if (commande && COMMIT.test(commandeDe(lancees.get(id)))) ouverts.add(commande);
+    }
+    for (const [, id] of JSON.stringify(ligne).replaceAll("\\n", "\n").matchAll(FIN_DE_TACHE)) ouverts.delete(id);
+  }
+  return ouverts;
+};
+
+const attendue = (tache) =>
+  !FINIES.has(String(tache?.status ?? "").toLowerCase()) && (tache?.type === "subagent" || (tache?.type === "shell" && COMMIT.test(String(tache.command ?? ""))));
+
+export const travauxEnFond = (entree) =>
+  Array.isArray(entree.background_tasks) ? entree.background_tasks.some(attendue) : attendus(transcriptionDe(entree)).size > 0;
 
 export const fichiersDuTour = (transcription) => {
   let ecrits = new Set();

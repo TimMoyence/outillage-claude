@@ -24,6 +24,7 @@ Read it first: `git rev-parse --short HEAD` and `git status --short`.
 |---|---|
 | `ETAT <task list>` | judges the batch: `LIVRABLE` or the list of what is missing |
 | `ETAT <task list> --gel Sn` | before any code, plays `cmd` and freezes only on the expected result: an assertion red (green in `refactor`); then writes `vu_au_gel`, `sha_test` and the production as it is before the code (`avant`) |
+| `ETAT <task list> --regel Sn` | a test touched after its freeze (lint, type, a neighbour, a wrong expected value): replays it on the production as it was before the code (`avant`), then puts the code back; refreezes only on the expected result, and sends the step back to its `cmd` and its `preuve` |
 | `ETAT <task list> --empreinte` | fingerprint of the batch |
 | `ETAT <task list> --prochaine` | phase of the batch and current step, without its earlier states: read it this way, never through the whole JSON |
 

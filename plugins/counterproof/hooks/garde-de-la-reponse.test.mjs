@@ -399,16 +399,70 @@ test("une relance apres refus juge encore le LIVRÉ et supprime sa task list s'i
   assert.equal(existsSync(tasklist), false);
 });
 
-const sousLivrer = (ecrits) => {
+const sousLivrer = (ecrits, suite = []) => {
   const depot = mkdtempSync(join(tmpdir(), "garde-de-la-reponse-"));
   const transcription = join(depot, "session.jsonl");
   const lignes = [
     { type: "user", message: { content: "<command-message>counterproof:livrer</command-message>\n<command-name>/counterproof:livrer</command-name>" } },
     ...ecrits.map((chemin) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: join(depot, chemin) } }] } })),
+    ...suite,
   ];
   writeFileSync(transcription, lignes.map((ligne) => JSON.stringify(ligne)).join("\n"));
-  return (message) => finDeTour({ session_id: `test-${randomUUID()}`, cwd: depot, transcript_path: transcription, last_assistant_message: message }, { CLAUDE_PROJECT_DIR: depot });
+  return (message, entree = {}) =>
+    finDeTour({ session_id: `test-${randomUUID()}`, cwd: depot, transcript_path: transcription, last_assistant_message: message, ...entree }, { CLAUDE_PROJECT_DIR: depot });
 };
+
+const lance = (id, nom, input, resultat) => [
+  { type: "assistant", message: { content: [{ type: "tool_use", id, name: nom, input }] } },
+  { type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: resultat }] }] } },
+];
+const LANCE_LE_BREAKER = lance("t1", "Agent", { subagent_type: "counterproof:breaker", description: "Breaker final" }, "Async agent launched successfully.\nagentId: a82ffe0c22a1e4e98 (internal ID)");
+const LANCE_LA_SUITE = lance(
+  "t2",
+  "Bash",
+  { command: "pnpm test > \"$LOG\" 2>&1 && git commit -F msg -- src/a.ts", run_in_background: true },
+  "Command running in background with ID: bdjntoqnn. Output is being written to: /tmp/x.output",
+);
+const LANCE_UN_SERVEUR = lance("t4", "Bash", { command: "pnpm dev --port 3001", run_in_background: true }, "Command running in background with ID: srv001. Output is being written to: /tmp/s.output");
+const notification = (id, statut) => ({
+  type: "queue-operation",
+  operation: "enqueue",
+  content: `<task-notification>\n<task-id>${id}</task-id>\n<status>${statut}</status>\n<summary>fini</summary>\n</task-notification>`,
+});
+const ATTENTE = "S2 est verte, le breaker final relit le diff en fond : je reprends à son verdict.";
+
+test("sous livrer, un tour qui attend un travail en fond se clôt sans rapport : sa notification le relance", () => {
+  const fin = sousLivrer(["src/a.ts"]);
+  assert.equal(fin(ATTENTE, { background_tasks: [{ id: "a82ffe0c22a1e4e98", type: "subagent", status: "running", description: "Breaker final" }] }).status, 0);
+  assert.equal(fin(ATTENTE, { background_tasks: [] }).status, 2);
+  assert.equal(fin(ATTENTE, { background_tasks: [{ id: "x", type: "subagent", status: "completed", description: "Breaker final" }] }).status, 2);
+  assert.equal(fin(ATTENTE, { background_tasks: [{ id: "c", type: "shell", status: "running", command: "pnpm test && git commit -F m -- a.ts" }] }).status, 0);
+});
+
+test("un serveur laissé en fond ne finit jamais : il ne dispense pas du rapport", () => {
+  const fin = sousLivrer(["src/a.ts"], LANCE_UN_SERVEUR);
+  assert.equal(fin(ATTENTE).status, 2);
+  assert.equal(fin(ATTENTE, { background_tasks: [{ id: "srv001", type: "shell", status: "running", command: "pnpm dev --port 3001" }] }).status, 2);
+});
+
+test("sans background_tasks, la transcription dit ce qui tourne encore : lancé, relancé par SendMessage, jusqu'à sa notification de fin", () => {
+  assert.equal(sousLivrer(["src/a.ts"], LANCE_LE_BREAKER)(ATTENTE).status, 0);
+  assert.equal(sousLivrer(["src/a.ts"], LANCE_LA_SUITE)(ATTENTE).status, 0);
+  assert.equal(sousLivrer(["src/a.ts"], [...LANCE_LE_BREAKER, notification("a82ffe0c22a1e4e98", "completed")])(ATTENTE).status, 2);
+  assert.equal(sousLivrer(["src/a.ts"], [...LANCE_LA_SUITE, notification("bdjntoqnn", "failed")])(ATTENTE).status, 2);
+  const relance = [
+    ...LANCE_LE_BREAKER,
+    notification("a82ffe0c22a1e4e98", "completed"),
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "t3", name: "SendMessage", input: { to: "a82ffe0c22a1e4e98", message: "passe sur le delta" } }] } },
+  ];
+  assert.equal(sousLivrer(["src/a.ts"], relance)(ATTENTE).status, 0);
+});
+
+test("un travail en fond ne laisse passer ni une attente de l'humain ni un faux LIVRÉ", () => {
+  const fin = sousLivrer(["src/a.ts"], LANCE_LE_BREAKER);
+  assert.match(fin("Le breaker tourne. J'attends ton feu vert.").stderr, /offer or a wait/);
+  assert.match(fin(RAPPORT_LIVRE).stderr, /Delivered without a task list/);
+});
 
 test("sous livrer, un tour qui a écrit du code se clôt sur le rapport LIVRÉ ou un BLOCK, sans rappel d'audit", () => {
   const fin = sousLivrer(["src/a.ts"]);

@@ -1,6 +1,6 @@
 {
   "name": "counterproof",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "description": "Proven delivery for Claude Code: every behaviour starts with a test the judge sees red before any code, then the smallest code turns every test green, a read-only breaker agent tries to refute it, and hooks refuse the shell moves and the answers that already cost dearly. Skills init, livrer, cartographier, publier, ranger and memoire.",
   "author": { "name": "Tim Moyence" },
   "repository": "https://github.com/TimMoyence/outillage-claude",

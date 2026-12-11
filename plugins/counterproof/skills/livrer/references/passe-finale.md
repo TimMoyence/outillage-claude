@@ -5,6 +5,7 @@ When the whole task list is green, and not before. `ETAT` is the command `SKILL.
 ## 1. Targeted tests and completeness
 
 - The batch's tests, those linked to the production files, those that mock a module whose export changed, the e2e of the routes whose adapter moved, and the **inventories** of `.claude/livrer.md`. Run them in parallel with the audit reads, not one after the other.
+- Lint and typecheck of every file of the batch, tests included, with the repository's commands: the end-of-turn guard replays them, and a fix after the breaker's fingerprint reruns the breaker.
 - `git status --short` checked against `carte.prod` and `carte.tests`: each modified file is listed, each listed file is touched or its line says why.
 - One `impact` on each modified exported symbol, compared with `carte.direct`.
 - A red that blames an untouched file first blames the workstation (`dist`, database, a neighbour's contract: `git log -1 -- <file>`), then it gets fixed.
