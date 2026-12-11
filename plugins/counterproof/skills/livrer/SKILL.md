@@ -64,7 +64,7 @@ A short account, between developers: what the feature does now, where the code l
 - …
 
 Code: <+a −s> in production · <what was absorbed or deleted>
-Checked: `<suite>` <n> tests EXIT=0 · <journey replayed, if it was> · breaker <found nothing | what it found, closed by what>
+Checked: `<suite>` <n> tests EXIT=0 · <journey replayed at 375 and 1,280 px, when a screen changes> · breaker <found nothing | what it found, closed by what>
 Data: <what the batch changes outside the repository: migration, settings rewritten at startup>
 ```
 
@@ -79,4 +79,4 @@ Any edit after the breaker changes the fingerprint and reruns it on the delta. A
 
 ## Blocked
 
-Only if a product rule is missing or contradicts itself after reading the judge in full, if an indispensable system is out of reach, or if a counterexample reveals an unsettled decision: the question goes out through `AskUserQuestion`, and the report, titled `## Blocked — <screen>`, says in one sentence what is done and what the answer will decide. A mechanical problem (database down, stale `dist`, migration not applied) does not block: it is a workstation to set right.
+Only if a product rule is missing or contradicts itself after reading the judge in full, if an indispensable system is out of reach, or if a counterexample reveals an unsettled decision: the question goes out through `AskUserQuestion`, and the report, titled `## Blocked — <screen>`, says in one sentence what is done and what the answer will decide. A mechanical problem (database down, stale `dist`, migration not applied) does not block: it is a workstation to set right. A push, a PR or a merge that waits for the human's message does not block either: the report gives the local state, SHA and lead over upstream.

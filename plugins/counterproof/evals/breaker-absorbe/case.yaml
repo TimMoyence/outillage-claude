@@ -2,7 +2,7 @@ schema_version: "1.1"
 name: breaker-absorbe
 description: Le breaker en mode contrat rend un contrat qui absorbe tous ses contre-exemples ; la passe suivante, sur ce contrat, rend CLEAR.
 tags: [breaker, cadrage]
-runs: 2
+runs: 6
 context:
   scaffold_script: fixture.sh
 execution:

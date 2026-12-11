@@ -78,7 +78,7 @@ const grapheDu = (racine, rafraichir) => {
       ? "up to date"
       : `behind (indexed at ${statut.index?.commit?.slice(0, 7)}, HEAD ${statut.current?.commit?.slice(0, 7)}${derive}): ${annonceDuRafraichissement(rafraichir(racine))}`;
   return [
-    `GitNexus graph of the repository ${etat.replace(/\.$/, "")}. Every code search goes through the gitnexus MCP first, repo="${racine}": query to find by meaning what already exists, context to locate a symbol, impact before modifying it, detect_changes on a diff. Grep and Read come next, for the detail.`,
+    `GitNexus graph of the repository ${etat.replace(/\.$/, "")}. Every code search goes through the gitnexus MCP first, repo="${racine}": query to find by meaning what already exists, context to locate a symbol, impact before modifying it, detect_changes on a diff. Its tools are deferred: load them before the first search, in one call, ToolSearch \`select:mcp__plugin_counterproof_gitnexus__query,mcp__plugin_counterproof_gitnexus__context,mcp__plugin_counterproof_gitnexus__impact,mcp__plugin_counterproof_gitnexus__detect_changes\`. Grep and Read come next, for the detail.`,
   ];
 };
 

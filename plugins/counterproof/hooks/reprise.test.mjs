@@ -175,6 +175,12 @@ test("un depot indexe a jour fait passer toute recherche de code par le graphe, 
   assert.match(contexte, /GitNexus graph of the repository up to date\./);
   assert.ok(contexte.includes(`repo="${racine}"`), contexte);
   assert.match(contexte, /query .* context .* impact .* detect_changes/);
+  assert.ok(
+    contexte.includes(
+      "ToolSearch `select:mcp__plugin_counterproof_gitnexus__query,mcp__plugin_counterproof_gitnexus__context,mcp__plugin_counterproof_gitnexus__impact,mcp__plugin_counterproof_gitnexus__detect_changes`",
+    ),
+    contexte,
+  );
   assert.doesNotMatch(contexte, /refresh/);
   assert.deepEqual(appels, []);
 });
