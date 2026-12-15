@@ -27,7 +27,7 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/garde-de-la-reponse.mjs\"", "timeout": 15 },
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/garde-de-la-reponse.mjs\"", "timeout": 60 },
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/fin-de-tour.mjs\"",

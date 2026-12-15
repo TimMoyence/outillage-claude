@@ -139,6 +139,17 @@ test("apres une commande du shell, un index a jour ne lance rien et ne dit rien"
   assert.deepEqual(faux.appels(), []);
 });
 
+test("apres une commande du shell, un rafraichissement deja annonce et toujours en cours ne se repete pas", async () => {
+  const racine = depot();
+  indexer(racine, "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+  const faux = fauxGitnexus("  sleep 1");
+  assert.equal(rafraichirLIndex(racine, faux.env).etat, "lance");
+  const sortie = crochet({ hook_event_name: "PostToolUse", tool_name: "Bash", cwd: racine, tool_input: { command: "ls" } }, faux.env);
+  assert.deepEqual({ code: sortie.status, sortie: sortie.stdout }, { code: 0, sortie: "" });
+  await attendreLaFin(racine);
+  assert.equal(faux.appels().length, 1);
+});
+
 test("le plugin branche le graphe avant et apres chaque commande du shell", async () => {
   const { hooks } = JSON.parse(readFileSync(fileURLToPath(new URL("./hooks.json", import.meta.url)), "utf8"));
   const racine = depot();

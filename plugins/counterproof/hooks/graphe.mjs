@@ -134,7 +134,11 @@ const rappeler = (racine, commande) => {
 export const annonceDuRafraichissement = ({ etat, journal }) =>
   `${etat === "lance" ? "refresh launched in the background" : "refresh already running"} (journal ${journal}); until it ends, a graph verdict on recent symbols is confirmed by grep.`;
 
-const suivre = (racine) => (indexEnRetard(racine) ? `GitNexus: HEAD moved past the index; ${annonceDuRafraichissement(rafraichirLIndex(racine))}` : undefined);
+const suivre = (racine) => {
+  if (!indexEnRetard(racine)) return undefined;
+  const rafraichissement = rafraichirLIndex(racine);
+  return rafraichissement.etat === "lance" ? `GitNexus: HEAD moved past the index; ${annonceDuRafraichissement(rafraichissement)}` : undefined;
+};
 
 function crochet() {
   try {

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { empreinteDuLot } from "../skills/livrer/scripts/etat-du-lot.mjs";
-import { rappelDeCloture, refusDeLaReponse, refusDuLivre } from "./garde-de-la-reponse.mjs";
+import { refusDeLaReponse, refusDuLivre } from "./garde-de-la-reponse.mjs";
 
 const depotLivre = () => {
   const racine = mkdtempSync(join(tmpdir(), "livre-"));
@@ -112,6 +112,23 @@ test("une question, une offre ou une attente en prose est refusee", () => {
     "Tout ce que je peux lire du journal confirme EXIT=0.",
     "Ce que je peux affirmer : EXIT=0.",
   ]);
+});
+
+test("un accord ou une validation déjà donnés, l'état local du push et une étiquette « De ton côté » passent ; les vraies offres restent refusées", () => {
+  passe([
+    "La mise en production est faite avec ton accord du 12/12.",
+    "Deux bulles réécrites, sur ta validation : la phrase tient en une ligne.",
+    "Je n'ai pas redemandé ton accord pour ce push, que ton message nommait.",
+    "Le push attend ton accord : 3 commits d'avance sur origin/main, a1b2c3d.",
+    "- **De ton côté** : les gabarits de PROMPTER.md fixent le critère de fin.",
+  ]);
+  refuse(["Je pousse dès que j'ai ton accord.", "La relance Linux est de votre côté.", "J'attends ton feu vert.", "J'attends la fin du passage 4."], /offer or a wait/);
+});
+
+test("une question à l'humain se pose par AskUserQuestion, quatre au plus par appel, jamais en prose", () => {
+  const refus = refusDeLaReponse("On commite ?");
+  assert.match(refus, /AskUserQuestion, up to four questions per call/);
+  assert.doesNotMatch(refus, /only about a product decision/);
 });
 
 test("un seau de reste est refuse", () => {
@@ -233,32 +250,48 @@ test("les memes formes se refusent en anglais, et un rapport anglais mesure pass
   ]);
 });
 
-test("tout tour qui a ecrit du code rappelle l'audit, sans exiger de commit", () => {
-  const rappel = rappelDeCloture(["/depot/apps/api/src/a.ts"], false);
-  for (const etape of [
-    /audit and revalidate the code produced/,
-    /KISS\/DRY/,
-    /clear responsibilities/,
-    /front end and back end/,
-    /precisely typed routes/,
-    /semantic duplications/,
-    /`node \/\S+\/skills\/livrer\/scripts\/formes\.mjs <base>`/,
-    /computations and their guards/,
-    /what the batch leaves without a reader with `node \/\S+\/skills\/livrer\/scripts\/sans-lecteur\.mjs <base>` and delete it/,
-    /edge cases of the new functions/,
-    /relevant checks/,
-    /remaining limits/,
-    /fully finished task lists/,
-    /neither a commit/,
-  ])
-    assert.match(rappel, etape);
-  assert.doesNotMatch(rappel, /pnpm dup:ast/);
-  assert.match(rappelDeCloture(["/depot/apps/api/src/a.ts"], true), /`pnpm dup:ast` then `node \/\S+\/formes\.mjs <base>`/);
+const depotDuTour = (base, tour) => {
+  const racine = realpathSync(mkdtempSync(join(tmpdir(), "audit-")));
+  const ecrire = (fichiers) =>
+    Object.entries(fichiers).forEach(([chemin, contenu]) => {
+      mkdirSync(dirname(join(racine, chemin)), { recursive: true });
+      writeFileSync(join(racine, chemin), contenu);
+    });
+  spawnSync("git", ["init", "-q", racine]);
+  ecrire(base);
+  spawnSync("git", ["-C", racine, "add", "-A"]);
+  spawnSync("git", ["-C", racine, "-c", "user.name=t", "-c", "user.email=t@exemple.invalid", "commit", "-q", "-m", "base"]);
+  ecrire(tour);
+  const transcription = join(tmpdir(), `audit-${randomUUID()}.jsonl`);
+  transcrire(transcription, Object.keys(tour).map((chemin) => join(racine, chemin)));
+  return (message, entree = {}) =>
+    finDeTour({ session_id: `test-${randomUUID()}`, cwd: racine, transcript_path: transcription, last_assistant_message: message, ...entree }, { CLAUDE_PROJECT_DIR: racine });
+};
+const TAUX = { "src/taux.ts": "export const tauxDeMarge = (marge: number, ca: number) => marge / ca;\n" };
+
+test("un tour qui a écrit du code lance l'audit par ses commandes, et ne refuse que sur ce qu'elles trouvent", () => {
+  const orphelin = depotDuTour({ "src/main.ts": "console.log(1);\n" }, TAUX)("Taux ajouté : 3 tests passent.");
+  assert.equal(orphelin.status, 2, orphelin.stderr);
+  assert.match(orphelin.stderr, /sans-lecteur\.mjs HEAD src\/taux\.ts/);
+  assert.match(orphelin.stderr, /tauxDeMarge {2}src\/taux\.ts:1 {2}no reader/);
+  const lu = depotDuTour({ "src/main.ts": "console.log(1);\n" }, { ...TAUX, "src/main.ts": 'import { tauxDeMarge } from "./taux";\nconsole.log(tauxDeMarge(1, 2));\n' })("Taux ajouté : 3 tests passent.");
+  assert.deepEqual({ code: lu.status, stderr: lu.stderr }, { code: 0, stderr: "" });
 });
 
-test("ni une lecture ni une ecriture hors code ne rappellent l'audit", () => {
-  assert.equal(rappelDeCloture([], false), null);
-  assert.equal(rappelDeCloture(["/depot/README.md", "/depot/docs/a.md"], false), null);
+test("un dépôt qui expose dup:ast le joue sur le diff, et refuse sur la recopie qu'il trouve", () => {
+  const fin = depotDuTour(
+    { "package.json": JSON.stringify({ scripts: { "dup:ast": "node dup.mjs" } }), "dup.mjs": 'process.stdout.write(process.argv.includes("--diff") ? "recopie : src/a.ts ~ src/b.ts\\n" : "");\nprocess.exitCode = 1;\n' },
+    { "src/a.ts": "console.log(2);\n" },
+  );
+  const refus = fin("Le lot est vert : 4 tests passent.");
+  assert.equal(refus.status, 2, refus.stderr);
+  assert.match(refus.stderr, /pnpm -s dup:ast --diff/);
+  assert.match(refus.stderr, /recopie : src\/a\.ts ~ src\/b\.ts/);
+});
+
+test("ni une lecture ni une écriture hors code ne lancent l'audit", () => {
+  const fin = depotDuTour({ "src/main.ts": "console.log(1);\n" }, { "README.md": "# Notes\n" });
+  assert.equal(fin("Notes écrites.").status, 0);
 });
 
 const script = fileURLToPath(new URL("./garde-de-la-reponse.mjs", import.meta.url));
@@ -362,7 +395,7 @@ test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un L
   const refus = fin();
   assert.equal(refus.status, 2);
   assert.match(refus.stderr, /the batch moved since the breaker's judgement/);
-  assert.doesNotMatch(refus.stderr, /audit and revalidate/);
+  assert.doesNotMatch(refus.stderr, /the audit of the code this turn wrote/);
   lot.final.breaker.empreinte = empreinteDuLot(lot, racine);
   writeFileSync(tasklist, JSON.stringify(lot));
   assert.equal(fin().status, 0);
@@ -437,6 +470,9 @@ test("sous livrer, un tour qui attend un travail en fond se clôt sans rapport :
   assert.equal(fin(ATTENTE, { background_tasks: [] }).status, 2);
   assert.equal(fin(ATTENTE, { background_tasks: [{ id: "x", type: "subagent", status: "completed", description: "Breaker final" }] }).status, 2);
   assert.equal(fin(ATTENTE, { background_tasks: [{ id: "c", type: "shell", status: "running", command: "pnpm test && git commit -F m -- a.ts" }] }).status, 0);
+  const jAttends = "Le breaker final relit le diff en fond. J'attends son verdict.";
+  assert.equal(fin(jAttends, { background_tasks: [{ id: "a82ffe0c22a1e4e98", type: "subagent", status: "running", description: "Breaker final" }] }).status, 0);
+  assert.match(fin(jAttends, { background_tasks: [] }).stderr, /offer or a wait/);
 });
 
 test("un serveur laissé en fond ne finit jamais : il ne dispense pas du rapport", () => {
@@ -464,12 +500,29 @@ test("un travail en fond ne laisse passer ni une attente de l'humain ni un faux 
   assert.match(fin(RAPPORT_LIVRE).stderr, /Delivered without a task list/);
 });
 
-test("sous livrer, un tour qui a écrit du code se clôt sur le rapport LIVRÉ ou un BLOCK, sans rappel d'audit", () => {
+test("sous livrer, un tour qui a écrit du code sans rendre de verdict reçoit celui du juge sur sa task list, sans audit de clôture", () => {
   const fin = sousLivrer(["src/a.ts"]);
   const enRoute = fin("S2 est verte : 4 tests passent, EXIT=0.");
   assert.equal(enRoute.status, 2);
-  assert.match(enRoute.stderr, /`## Delivered — <screen>`/);
-  assert.doesNotMatch(enRoute.stderr, /audit and revalidate/);
+  assert.match(enRoute.stderr, /no task list written or judged by `etat-du-lot\.mjs`/);
+  assert.doesNotMatch(enRoute.stderr, /sans-lecteur/);
+  const { racine, tasklist, lot } = depotLivre();
+  const transcription = join(racine, "livrer.jsonl");
+  writeFileSync(
+    transcription,
+    [
+      { type: "user", message: { content: "<command-message>counterproof:livrer</command-message>\n<command-name>/counterproof:livrer</command-name>" } },
+      { type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: `node skills/livrer/scripts/etat-du-lot.mjs ${tasklist} --gel S1` } }] } },
+      { type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: join(racine, "a.mjs") } }] } },
+    ]
+      .map((ligne) => JSON.stringify(ligne))
+      .join("\n"),
+  );
+  const finDuLot = () => finDeTour({ session_id: `test-${randomUUID()}`, cwd: racine, transcript_path: transcription, last_assistant_message: "S1 est verte." }, { CLAUDE_PROJECT_DIR: racine });
+  assert.match(finDuLot().stderr, /the judge says LIVRABLE: close on `## Delivered — <screen>`/);
+  lot.steps[0].etat = "rouge";
+  writeFileSync(tasklist, JSON.stringify(lot));
+  assert.match(finDuLot().stderr, /the judge says: a · [^\n]*S1 rouge/);
   assert.equal(fin("## Bloqué — Pointage Tech\n\nLe contrat se contredit sur la pause.").status, 0);
   assert.equal(fin("Verdict    : BLOCK\nLe contrat se contredit sur la pause.").status, 2);
   assert.equal(fin("S2 est verte. Le rapport aura cette forme :\n\n```\n## Bloqué — <écran>\n```").status, 2);
@@ -486,30 +539,21 @@ test("après un LIVRÉ accepté, un tour hors livrer qui écrit du code n'exige 
   ];
   writeFileSync(transcription, lignes.map((ligne) => JSON.stringify(ligne)).join("\n"));
   const fin = finDeTour({ session_id: `test-${randomUUID()}`, cwd: depot, transcript_path: transcription, last_assistant_message: "Option ajoutée." }, { CLAUDE_PROJECT_DIR: depot });
-  assert.doesNotMatch(fin.stderr, /## Livré/);
-  assert.match(fin.stderr, /audit and revalidate the code produced/);
+  assert.doesNotMatch(fin.stderr, /## Delivered|no task list|the judge says/);
 });
 
 test("sous livrer, un tour qui n'a écrit aucun code se clôt librement", () => {
   assert.equal(sousLivrer(["README.md"])("Le contrat est cadré.").status, 0);
 });
 
-test("le hook lit les ecritures du tour dans la transcription, et ne rappelle pas l'audit sur une relance", () => {
-  const depot = mkdtempSync(join(tmpdir(), "garde-de-la-reponse-"));
-  writeFileSync(join(depot, "package.json"), JSON.stringify({ scripts: { "dup:ast": "node scripts/dup-ast.mjs" } }));
-  const transcription = join(depot, "session.jsonl");
-  const ecrire = (chemin) => transcrire(transcription, [chemin]);
-  const fin = (stopHookActive) =>
-    finDeTour(
-      { session_id: `test-${randomUUID()}`, cwd: depot, transcript_path: transcription, stop_hook_active: stopHookActive, last_assistant_message: "Le lot est vert : 4 tests passent." },
-      { CLAUDE_PROJECT_DIR: depot },
-    );
-  ecrire(join(depot, "src/a.ts"));
-  const bloque = fin(false);
+test("l'audit juge les écritures du tour dans le dépôt, et ne se rejoue pas sur une relance", () => {
+  const fin = depotDuTour({ "src/main.ts": "console.log(1);\n" }, TAUX);
+  const bloque = fin("Le lot est vert : 4 tests passent.", { stop_hook_active: false });
   assert.equal(bloque.status, 2);
-  assert.match(bloque.stderr, /audit and revalidate/);
-  assert.match(bloque.stderr, /`pnpm dup:ast`/);
-  assert.equal(fin(true).status, 0);
-  ecrire("/ailleurs/src/a.ts");
-  assert.equal(fin(false).status, 0);
+  assert.match(bloque.stderr, /no reader/);
+  assert.equal(fin("Le lot est vert : 4 tests passent.", { stop_hook_active: true }).status, 0);
+  const ailleurs = depotDuTour({ "src/main.ts": "console.log(1);\n" }, {});
+  const transcription = join(tmpdir(), `audit-${randomUUID()}.jsonl`);
+  transcrire(transcription, ["/ailleurs/src/a.ts"]);
+  assert.equal(ailleurs("Le lot est vert.", { transcript_path: transcription }).status, 0);
 });

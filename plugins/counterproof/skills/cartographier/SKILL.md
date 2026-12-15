@@ -14,7 +14,7 @@ Read it first: `git rev-parse --short HEAD`, `git status --short`, and the `*.ca
 
 ## 1. Inventory the surface, by command
 
-Each entry carries its `file:line`, and each inventory its command with its count, never a memory. The graph inventories first, `git grep` cross-checks it: each call to the gitnexus MCP carries `repo`, the repository root, on a fresh index (the graph line of the session context). A gap between the two counts is read before writing a case. Without GitNexus, `git grep` and the LSP tool inventory alone.
+Each entry carries its `file:line`, and each inventory its command with its count, never a memory. The inventories of one surface go out in the same response, one `git grep -n -e … -e …` per surface rather than one per form; a template over 300 lines is read by `offset` and `limit` around the lines that `grep -n` gave. The graph inventories first, `git grep` cross-checks it: each call to the gitnexus MCP carries `repo`, the repository root, on a fresh index (the graph line of the session context). A gap between the two counts is read before writing a case. Without GitNexus, `git grep` and the LSP tool inventory alone.
 
 - **Roles**: each combination that changes a right (role × company type × profile), read in the source that holds it (enum, route guard, rights table).
 - **Screens**: each front-end route, with its menu title and its guard.
@@ -39,7 +39,7 @@ Each entry carries its `file:line`, and each inventory its command with its coun
 - Each role has a case on each move of each screen, allowed or refused. A case `geste: null, attendu: "refuse"` says the route guard closes the screen to this role; it covers all its moves, and its `source` is that guard.
 - Beyond the nominal move, each move that writes gets its breaking cases: empty input, zero, negative, too long, wrong format or wrong field; double submit, going back, reload while typing, two tabs, expired session; another record's or another tenant's identifier in the URL. The `effet` says what the product must return; a crash is never an effect.
 - `e2e` only names a test that was read, that plays this role, this move and this effect, and whose title carries the case identifier; otherwise `null`.
-- What the screen returns is not decided here: an `attendu` that the code and its tests do not settle goes out through `AskUserQuestion`, one question at a time, recommendation first.
+- What the screen returns is not decided here: an `attendu` that the code and its tests do not settle goes out through `AskUserQuestion`, up to four questions per call, recommendation first.
 
 ## 3. Breakers in journey mode
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { griefsDuLivrable, lotsDe, racineDuLot, supprimerLaTasklist } from "../skills/livrer/scripts/etat-du-lot.mjs";
@@ -84,15 +85,16 @@ const FORMES = [
         "veux-tu|voulez-vous|souhaites-tu|souhaitez-vous|préfères-tu|préférez-vous|dis-moi|dites-moi",
         "si tu (?:le )?(?:veux|souhaites|préfères)|si vous (?:le )?(?:voulez|souhaitez|préférez)",
         "(?<!ce que )je peux|ce que je peux(?! (?:lire|voir|mesurer|constater|affirmer|dire|établir))|je pourr(?:ai|ais|ions)|feu vert|compte pour (?:toi|vous)|une fois que (?:tu|vous) (?:l['’]|les? |la )?(?:aur|ser)(?:as|ez)",
-        "j['’]attends|ton accord|votre accord|ta validation|votre validation|c['’]est (?:ta|votre) décision",
-        "à (?:toi|vous) de (?:voir|choisir|trancher|lancer|jouer)|de (?:ton|votre) côté|(?:te|vous) revient|(?:te|vous) reviennent",
+        "(?<!(?:avec|sur|selon|sans|demandé|redemandé|attend|attendent) )(?:ton|votre) accord|(?<!(?:avec|sur|selon|sans) )(?:ta|votre) validation|c['’]est (?:ta|votre) décision",
+        "à (?:toi|vous) de (?:voir|choisir|trancher|lancer|jouer)|de (?:ton|votre) côté(?![*_ \\t]*:)|(?:te|vous) revient|(?:te|vous) reviennent",
         "would you like|do you want|want me to|shall I|should I|let me know|tell me|if you (?:want|like|prefer)|I could",
         "(?<!what )I can(?! (?:see|read|measure|confirm|show|state|say))|green light|go-ahead|your (?:approval|call|decision|validation)",
-        "up to you|on your (?:side|end)|I(?:['’]m| am) waiting|waiting for (?:you|your)|once you(?:['’]ve| have)",
+        "up to you|on your (?:side|end)|waiting for (?:you|your)|once you(?:['’]ve| have)",
       ].join("|"),
     ),
     OFFRE,
   ),
+  { ...parMotif(mots("j['’]attends|I(?:['’]m| am) waiting"), OFFRE), saufEnFond: true },
   parMotif(
     mots(
       [
@@ -127,45 +129,68 @@ const FORMES = [
   ),
 ];
 
-export const refusDeLaReponse = (message, humain = HUMAIN_PAR_DEFAUT) => {
+export const refusDeLaReponse = (message, humain = HUMAIN_PAR_DEFAUT, { enFond = false } = {}) => {
   const prose = proseDe(message);
-  const trouvees = FORMES.map(({ raison, trouve }) => ({ raison, extrait: trouve(prose) })).filter(({ extrait }) => extrait !== null);
+  const trouvees = FORMES.filter(({ saufEnFond }) => !(enFond && saufEnFond))
+    .map(({ raison, trouve }) => ({ raison, extrait: trouve(prose) }))
+    .filter(({ extrait }) => extrait !== null);
   if (trouvees.length === 0) return null;
   const raisons = trouvees.map(({ raison, extrait }) => `${raison} ("${extrait}")`).join("; ");
   return (
-    `end of turn refused: ${raisons}. A question to ${humain} is ASKED through AskUserQuestion and only about a product decision, ` +
-    "never about what to do or what comes next. What remains is done in this turn: every red of the session or from before it gets fixed, a neighbour's included. " +
+    `end of turn refused: ${raisons}. A question to ${humain} is ASKED through AskUserQuestion, up to four questions per call, never in prose; ` +
+    "what comes next is done, never offered. What remains is done in this turn: every red of the session or from before it gets fixed, a neighbour's included. " +
     "A file a neighbour touched is not waited on: re-read it just before editing, so none of their changes are lost. " +
     "A long passage runs in the background with its duration announced and is reported when it ends. A claim is measured or withdrawn. Rewrite the whole answer without these forms: it replaces the previous one, and nothing it established is lost. Or ask the question through the tool."
   );
 };
+
+const griefsDesTasklists = (chemins, racine) =>
+  chemins.flatMap((chemin) =>
+    lotsDe(chemin).flatMap((lot) => griefsDuLivrable(lot, racineDuLot(lot, chemin, racine), chemin).map((grief) => `${lot.lot} · ${grief}`)),
+  );
 
 export const refusDuLivre = (message, racine, transcription) => {
   if (!annonceLivre(message)) return null;
   const chemins = tasklistsDeLaSession(transcription, racine);
   if (chemins.length === 0)
     return "Delivered without a task list: no task list was written or judged by `etat-du-lot.mjs` in this session. The work goes on until LIVRABLE.";
-  const griefs = chemins.flatMap((chemin) =>
-    lotsDe(chemin).flatMap((lot) => griefsDuLivrable(lot, racineDuLot(lot, chemin, racine), chemin).map((grief) => `${lot.lot} · ${grief}`)),
-  );
+  const griefs = griefsDesTasklists(chemins, racine);
   return griefs.length === 0 ? null : `Delivered refused, the task list does not carry it: ${griefs.join("; ")}. The work goes on until LIVRABLE.`;
 };
 
 const CODE = /\.(?:[cm]?[jt]sx?|py|sh|sql|prisma|html|css|scss|vue|svelte|go|rs|java|kt|rb|php)$/;
-const ecritDuCode = (ecrits) => ecrits.some((chemin) => CODE.test(chemin));
 
-const rapportManquant = (ecrits, message) =>
-  !ecritDuCode(ecrits) || annonceUnVerdict(message)
+const rapportDuLot = (ecrits, message, transcription, depot) => {
+  if (!ecrits.some((chemin) => CODE.test(chemin)) || annonceUnVerdict(message)) return null;
+  const chemins = tasklistsDeLaSession(transcription, depot);
+  if (chemins.length === 0)
+    return "Under livrer, this turn wrote code with no task list written or judged by `etat-du-lot.mjs` in this session: cut the batch into its task list, then loop until the judge says LIVRABLE.";
+  const griefs = griefsDesTasklists(chemins, depot);
+  return griefs.length === 0
+    ? "Under livrer, the judge says LIVRABLE: close on `## Delivered — <screen>`, the skill's report."
+    : `Under livrer, the judge says: ${griefs.join("; ")}. Keep looping until LIVRABLE, or close on \`## Blocked — <screen>\` with its question; a turn that only waits for a background breaker or command ends by naming what runs.`;
+};
+
+const LIGNES_RENDUES = 40;
+const scriptDuLot = (nom) => fileURLToPath(new URL(`../skills/livrer/scripts/${nom}.mjs`, import.meta.url));
+
+const auditDeCloture = (ecrits, depot) => {
+  const code = ecrits.filter((chemin) => CODE.test(chemin)).map((chemin) => relative(depot, chemin));
+  if (code.length === 0) return null;
+  const commandes = [
+    ["node", [scriptDuLot("formes"), "HEAD", ...code]],
+    ["node", [scriptDuLot("sans-lecteur"), "HEAD", ...code]],
+    ...(exposeDupAst(depot) ? [["pnpm", ["-s", "dup:ast", "--diff"]]] : []),
+  ];
+  const trouvailles = commandes.flatMap(([programme, args]) => {
+    const sortie = spawnSync(programme, args, { cwd: depot, encoding: "utf8" });
+    if (sortie.status === 0) return [];
+    const journal = `${sortie.stdout ?? ""}${sortie.stderr ?? ""}${sortie.error ? String(sortie.error) : ""}`.trim().split("\n").slice(-LIGNES_RENDUES).join("\n");
+    return [`\`${[programme, ...args].join(" ")}\` → EXIT=${sortie.status ?? sortie.error?.code}\n${journal}`];
+  });
+  return trouvailles.length === 0
     ? null
-    : "Under livrer, a turn that wrote code closes on the skill's report, titled `## Delivered — <screen>` when `etat-du-lot.mjs` judges its task list LIVRABLE, or `## Blocked — <screen>` with its question. Keep looping until then; a turn that only waits for a background breaker or command ends by naming what runs, and its notification brings you back.";
-
-export const rappelDeCloture = (ecrits, dupAst) => {
-  if (!ecritDuCode(ecrits)) return null;
-  const script = (nom) => `\`node ${fileURLToPath(new URL(`../skills/livrer/scripts/${nom}.mjs`, import.meta.url))} <base>\``;
-  const duplication = dupAst ? `with \`pnpm dup:ast\` then ${script("formes")}` : `with ${script("formes")}`;
-  return (
-    `Before closing, audit and revalidate the code produced: finished features, KISS/DRY simplicity, clear responsibilities, a single business logic between front end and back end, and exchanges through precisely typed routes. Look for semantic duplications beyond the text ${duplication}; centralise computations and their guards, find what the batch leaves without a reader with ${script("sans-lecteur")} and delete it, refactor where useful, and check visible behaviours and the edge cases of the new functions. Fix the gaps, rerun the relevant checks and report the remaining limits; delete only fully finished task lists once validation is secured. This reminder requires neither a commit nor a push.`
-  );
+    : `Before closing, the audit of the code this turn wrote found:\n\n${trouvailles.join("\n\n")}\n\nFix the cause (absorb the copy, delete what has no reader), rerun each command until EXIT=0, then close. This requires neither a commit nor a push.`;
 };
 
 const exposeDupAst = (racine) => {
@@ -189,19 +214,22 @@ function juger() {
     rmSync(fichier, { force: true });
     const message = String(entree.last_assistant_message ?? "");
     const racine = process.env.CLAUDE_PROJECT_DIR ?? entree.cwd ?? process.cwd();
-    const depot = depotDe(entree.cwd ?? racine).racine;
+    const { racine: depot, nom } = depotDe(entree.cwd ?? racine);
     const transcription = transcriptionDe(entree);
     const refusDeLaProse = () => {
       const ecrits = codeEcritDuTour(transcription, racine);
+      const enFond = travauxEnFond(entree);
       const cloture =
         relance || annonceLivre(message)
           ? null
           : livrerEnCours(transcription)
-            ? travauxEnFond(entree)
+            ? enFond
               ? null
-              : rapportManquant(ecrits, message)
-            : rappelDeCloture(ecrits, exposeDupAst(depot));
-      return [refusDeLaReponse(message, reglagesDe().humain), cloture];
+              : rapportDuLot(ecrits, message, transcription, depot)
+            : nom === null
+              ? null
+              : auditDeCloture(ecrits, depot);
+      return [refusDeLaReponse(message, reglagesDe().humain, { enFond }), cloture];
     };
     const refus = [...(dejaRefusee ? [] : refusDeLaProse()), refusDuLivre(message, depot, transcription)].filter((raison) => raison !== null);
     if (refus.length === 0) {
