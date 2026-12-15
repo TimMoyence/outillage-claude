@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
@@ -342,6 +342,20 @@ test("un COUNTEREXAMPLE compte ses passes ; l'arbitrage cité de l'humain ne fer
 
 test("un lot gelé, vert, audité et CLEAR sur son état actuel est livrable", () => {
   const { racine, tasklist } = vertEtClear();
+  assert.equal(reussi(etat(racine, tasklist)).stdout, "LIVRABLE\n");
+});
+
+test("un chemin de fichiers absent au gel puis devenu dossier se juge comme absent, sans planter", () => {
+  const { racine, tasklist } = chantier();
+  avec(tasklist, (lot) => {
+    lot.fichiers.push("captures");
+  });
+  reussi(etat(racine, tasklist, "--gel"));
+  mkdirSync(join(racine, "captures"));
+  writeFileSync(join(racine, "captures", "entonnoir.png"), "png");
+  writeFileSync(join(racine, "heures.mjs"), CODE);
+  reussi(etat(racine, tasklist, "--vert"));
+  reussi(etat(racine, tasklist, "--breaker", "CLEAR"));
   assert.equal(reussi(etat(racine, tasklist)).stdout, "LIVRABLE\n");
 });
 

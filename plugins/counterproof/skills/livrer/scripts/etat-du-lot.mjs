@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -20,8 +20,10 @@ const USAGE = 'ETAT <task list> [--gel [ids]|--vert [ids]|--regel id|--breaker C
 
 export const cheminDe = (reference) => String(reference ?? "").split(" :: ")[0].trim();
 
+const estUnFichier = (chemin) => statSync(chemin, { throwIfNoEntry: false })?.isFile() === true;
+
 const empreinteDuFichier = (racine, chemin) => {
-  if (!existsSync(join(racine, chemin))) return "absent";
+  if (!estUnFichier(join(racine, chemin))) return "absent";
   const contenu = readFileSync(join(racine, chemin));
   return createHash("sha1").update(Buffer.concat([Buffer.from(`blob ${contenu.length}\0`), contenu])).digest("hex");
 };
@@ -97,7 +99,7 @@ const griefsDuContrat = (lot) => [
   ...((lot.cas ?? []).length === 0 ? ["no case"] : lot.cas.flatMap((cas) => griefsDesExemples(lot, cas))),
 ];
 
-const contenuDe = (racine, chemin) => (chemin && existsSync(join(racine, chemin)) ? readFileSync(join(racine, chemin), "utf8") : "");
+const contenuDe = (racine, chemin) => (chemin && estUnFichier(join(racine, chemin)) ? readFileSync(join(racine, chemin), "utf8") : "");
 
 const griefsDeLArgent = (cas, racine) => {
   if (!(cas.risques ?? []).includes("MONEY")) return [];
@@ -243,7 +245,7 @@ const parCas = (tasklist, ids, traiter) => {
 };
 
 const avantDu = (lot, racine, tasklist) =>
-  Object.fromEntries((lot.fichiers ?? []).map((fichier) => [fichier, existsSync(join(racine, fichier)) ? ranger(tasklist, readFileSync(join(racine, fichier))) : null]));
+  Object.fromEntries((lot.fichiers ?? []).map((fichier) => [fichier, estUnFichier(join(racine, fichier)) ? ranger(tasklist, readFileSync(join(racine, fichier))) : null]));
 
 const headDe = (racine) => spawnSync("git", ["-C", racine, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout?.trim() || null;
 
@@ -293,7 +295,7 @@ const verdir = (tasklist, ids, racine) => {
   return { sortie: lignes.join("\n"), code };
 };
 
-const contenuActuel = (racine, fichier) => (existsSync(join(racine, fichier)) ? readFileSync(join(racine, fichier)) : null);
+const contenuActuel = (racine, fichier) => (estUnFichier(join(racine, fichier)) ? readFileSync(join(racine, fichier)) : null);
 const memeContenu = (a, b) => (a === null || b === null ? a === b : a.equals(b));
 
 const poser = (racine, fichier, contenu) => {
