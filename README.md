@@ -36,9 +36,9 @@ Without GitNexus, the skills and the breaker fall back to `git grep` and the LSP
 request ──► livrer: brainstorm, contract validated by the human
               │      the breaker attacks the contract
               ▼
-           task list: one behaviour per line
+           task list: an objective, then cases — rule, examples, counterexamples, test
               │
-              ▼  every step, before any code
+              ▼  every case, before any code
            test written ─► frozen: the judge plays it, it must fail on the rule's assertion
               │
               ▼
@@ -48,23 +48,28 @@ request ──► livrer: brainstorm, contract validated by the human
            final pass: duplication by shape, twins, families, code without a reader
               │
               ▼
-           final breaker on the diff ─► judge prints LIVRABLE ─► "## Delivered — <screen>"
+           final breaker on the diff ─► judge prints LIVRABLE ─► one commit per task list
+              │
+              ▼
+           no task list left open ─► push of the working branch, the pre-push plays the full suite ─► PR
 ```
+
+The task list stays readable: the judge keeps its fingerprints and logs apart, in `<task list>.juge/`, and writes only each case's state (`todo`, `rouge`, `fige`, `vert`).
 
 ## What counterproof contains
 
 | Piece | Role |
 |---|---|
 | skill `init` | Detects the stack, proves the commands, writes the versioned profile, offers GitNexus. |
-| skill `livrer` | The only path for writing product code: contract, task list, every test red at its freeze, smallest code, breaker, measured audit, short report. |
+| skill `livrer` | The only path for writing product code: contract written as cases, every test red at its freeze, smallest code, breaker, measured audit, one commit per task list, push of the working branch, short report. |
 | skill `cartographier` | A JSON map of every end-to-end journey, role × screen × move, allowed or refused. Breakers look for the forgotten cases, `couverture.mjs` judges coverage, and each gap becomes a `livrer` batch. |
-| skill `publier` | Revalidates the diff, commits by batch, pushes and opens the PR on request, inventories 100 % of what ships, writes the release e-mail for the reader named in `.claude/publier.md`. |
+| skill `publier` | Revalidates the diff, commits by batch, pushes the working branch and opens the PR, a protected branch only on order, inventories 100 % of what ships, writes the release e-mail for the reader named in `.claude/publier.md`. |
 | skill `ranger` | Moves files of a TypeScript or Angular repository and rewrites every path that designates them. |
 | skill `memoire` | Convention and checker for Claude Code's memory notebooks: a global notebook read by every project (`~/.claude/memory/`) and one per project, one place per fact, stale skill names refused. `retours.mjs` lists the human's corrections, the guard refusals and the GitNexus graph against `git grep` word searches since the last transcript review. |
 | agent `breaker` | Looks for the smallest counterexample, in contract, batch or journey mode. A hook keeps it read-only. |
 | hook `reprise` (SessionStart) | Injects the working rules and the shell forms the guards refuse most often, names the human who decides, re-injects the open task lists after a compaction or a crash, offers `/counterproof:init`, reports the issues of this session's memory notebooks, and recalls the transcript review after seven days, before Claude Code deletes the transcripts. |
 | hook `graphe` (PreToolUse, PostToolUse on Bash) | Keeps the GitNexus index on HEAD: when a command moves HEAD past the indexed commit, and at the session start, it launches one detached `analyze --index-only --drop-embeddings` per repository and names its journal, once per launch, never again while it runs. Before a `git grep -w` on an identifier of an indexed repository, it reminds the agent of `context`, without refusing. |
-| hook `garde-du-shell` (PreToolUse) | Refuses, naming the form that passes: a verdict read behind a pipe, a full suite outside a commit, a heredoc feeding an interpreter, `sed -i`, `git add -A` on a shared tree, a push or merge without the human's request, a Docker volume prune, and more. |
+| hook `garde-du-shell` (PreToolUse) | Refuses, naming the form that passes: a verdict read behind a pipe, a full suite outside a commit or a push, a heredoc feeding an interpreter, `sed -i`, `git add -A` on a shared tree, a push to a protected branch or a merge without the human's order, a push of a working branch with no full suite in front of it, a Docker volume prune, and more. |
 | hook `garde-de-la-reponse` (Stop) | Refuses an end of turn that asks a question in prose, makes an offer, files a red under someone else's name or claims without measuring, in English or French. It also refuses a `## Delivered` report that the judge does not carry. A turn that wrote code is judged by commands: outside `livrer`, `formes.mjs`, `sans-lecteur.mjs` and `pnpm dup:ast --diff` when the repository has it, and the turn is refused only on what they find; under `livrer`, the judge's verdict on the session's task list. |
 | hook `fin-de-tour` (Stop, SubagentStop) | Judges once per turn, never per edit, the JS and TS files the turn wrote, in each git repository they live in: eslint from the nearest config (`--max-warnings=0`), `biome lint` when the repository carries it, and the `typecheck` script of the touched packages, through one `turbo run` when `turbo.json` exists. It blocks only on a diagnostic that names a file of the turn, or on a typecheck that fails without any located diagnostic; the same red after a retry is handed back without blocking. |
 
@@ -80,7 +85,8 @@ On first run, the plugin creates `counterproof.json` in its data folder (`~/.cla
 { "humain": "Ada", "profils": {}, "reglesDesactivees": [6] }
 ```
 
-- `humain`: the person who decides the product and approves push, PR and merge, taken from `git config user.name`.
+- `humain`: the person who decides the product and orders the push to a protected branch and the merge, taken from `git config user.name`.
+- `branchesProtegees`: the branches pushed only on the human's order; `main`, `production`, `pre-production` and `formation` by default, origin's default branch always.
 - `profils`: per-repository profiles kept on this machine. The versioned `.claude/counterproof.json` takes precedence.
 - `reglesDesactivees`: the numbers of the rules not to inject.
 

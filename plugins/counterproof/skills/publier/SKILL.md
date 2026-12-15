@@ -1,6 +1,6 @@
 ---
 name: publier
-description: "Ship to production what has been delivered, forgetting nothing. Use for \"commit, push, PR\", \"make it public\", \"publish\", \"prepare the release\", \"write the release email\", or an inventory of what goes out. Revalidates the whole diff, commits by batch, pushes and opens the PR when the human's last message asks for it, draws up the 100 % inventory from origin/main to HEAD, then writes the visual release email, jargon-free, readable in Outlook. Writes no product code: a gap found goes to livrer."
+description: "Ship to production what has been delivered, forgetting nothing. Use for \"commit, push, PR\", \"make it public\", \"publish\", \"prepare the release\", \"write the release email\", or an inventory of what goes out. Revalidates the whole diff, commits by batch, pushes the working branch once the full suite passes and opens the PR — a protected branch only on the human's order —, draws up the 100 % inventory from origin/main to HEAD, then writes the visual release email, jargon-free, readable in Outlook. Writes no product code: a gap found goes to livrer."
 argument-hint: "[branch or PR] [email recipients]"
 ---
 
@@ -18,8 +18,8 @@ The graph first: fresh index (the graph line of the session context; when behind
 
 ## 2. Commit, push, open the PR
 
-- The repository's full suite runs inside the commit command, in front of it. One commit per global batch, naming its paths and the neighbour's pieces it carries.
-- Push and PR go out with `PUSH_DEMANDE=1`, only if the human's last message asks for them; otherwise the report gives the SHA and the lead over upstream.
+- livrer has already committed each delivered task list. What remains uncommitted goes out one commit per batch, under the pre-commit hook, naming its paths and the neighbour's pieces it carries.
+- The full suite runs once, before the push: the pre-push hook plays it, otherwise it is chained in front of the push. A working branch is pushed once it passes, and its PR opened. A protected branch (`main`, `production`, `pre-production`, `formation`, origin's default branch, the settings' `branchesProtegees`) is pushed with `PUSH_DEMANDE=1`, and a merge goes out, only if the human's last message orders it; otherwise the report gives the SHA and the lead over upstream.
 - The PR description takes up the inventory of point 3, with its evidence.
 
 ## 3. 100 % inventory

@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { PROFIL_GENERIQUE, depotDe } from "./depots.mjs";
 import { derniereDemande, transcriptionDe } from "./fichiers-du-tour.mjs";
 import { lanceDirectement } from "./lancement.mjs";
-import { HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
+import { BRANCHES_PROTEGEES, HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
 
 const APRES_UN_DOLLAR = /(?:^|[^$])(?:\$\$)*\$$/;
 const LITTERALES = new Set(["'", "$'"]);
@@ -404,24 +404,24 @@ const estUneSuite = (commande, permis) => {
   return (pnpm !== null && suiteDuScript(pnpm, permis)) || suiteDeLOutil(outilEffectif(commande)) || lanceUnHookGit(commande);
 };
 
-const segmentsAvantUnCommit = (segments) => {
+const segmentsAvant = (segments, verbe) => {
   const marques = new Set();
-  let versUnCommit = false;
+  let versLeVerbe = false;
   for (let rang = segments.length - 1; rang >= 0; rang -= 1) {
     const segment = segments[rang];
     if (segment.horsChaine) continue;
-    if (versUnCommit && segment.lien === "&&") marques.add(segment);
-    else versUnCommit = false;
-    if (lireGit(lireCommande(segment.mots))?.verbe === "commit") versUnCommit = true;
+    if (versLeVerbe && segment.lien === "&&") marques.add(segment);
+    else versLeVerbe = false;
+    if (lireGit(lireCommande(segment.mots))?.verbe === verbe) versLeVerbe = true;
   }
   return marques;
 };
 
-const suiteEntiere = (segment, commande, { profil, avantUnCommit }) =>
-  estUneSuite(commande, profil.scriptsCibles) && !avantUnCommit.has(segment)
-    ? `full suite outside a commit: while working, run only what you touched — ${profil.cible}. ` +
-      "Before each commit, the full suite runs chained to it, and the commit only goes out if it is green: " +
-      '`LOG=<scratchpad>/suite.log; <suite> > "$LOG" 2>&1 && git commit -F <msg> -- <paths>; echo "EXIT=$?"`.'
+const suiteEntiere = (segment, commande, { profil, avantUnCommit, avantUnPush }) =>
+  estUneSuite(commande, profil.scriptsCibles) && !avantUnCommit.has(segment) && !avantUnPush.has(segment)
+    ? `full suite outside a commit or a push: while working, run only what you touched — ${profil.cible}. ` +
+      "The full suite runs once before the push, and the pre-push hook plays it; without one, it runs chained before the push or the commit, which only goes out if it is green: " +
+      '`LOG=<scratchpad>/suite.log; <suite> > "$LOG" 2>&1 && git push; echo "EXIT=$?"`.'
     : null;
 
 const binaireEtranger = (_segment, commande, { profil }) => {
@@ -922,15 +922,77 @@ const fusion = (_segment, commande, contexte) => {
     : `a merge goes out only on an explicit request from ${humain}, in their last message: then prefix \`MERGE_DEMANDE=1\`, never \`--admin\`. Otherwise ${rapportSansPush(humain)}.`;
 };
 
+const brancheDe = (reference) => reference.replace(/^[^/]+\//, "");
+
+const hookExecutable = (chemin) => {
+  try {
+    return statSync(chemin).isFile() && (statSync(chemin).mode & 0o111) !== 0;
+  } catch {
+    return false;
+  }
+};
+
+export const lireEtatDuPush = (dossier, protegees) => {
+  const lire = (...args) => {
+    const passage = spawnSync("git", ["-C", dossier, ...args], { encoding: "utf8" });
+    return passage.status === 0 ? passage.stdout.trim() : "";
+  };
+  const amont = lire("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}");
+  const defaut = lire("symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD");
+  const hook = lire("rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-push");
+  return {
+    courante: lire("symbolic-ref", "--short", "-q", "HEAD") || null,
+    amont: amont ? brancheDe(amont) : null,
+    protegees: [...new Set([...protegees, ...(defaut ? [brancheDe(defaut)] : [])])],
+    prePush: hook !== "" && hookExecutable(hook),
+  };
+};
+
+const PUSH_A_VALEUR = new Set(["-o", "--push-option", "--repo", "--receive-pack", "--exec"]);
+const PUSH_DE_TOUT = new Set(["--all", "--mirror", "--tags", "--branches"]);
+
+const destinationsDuPush = (args, { courante, amont }) => {
+  const positionnels = [];
+  for (let rang = 0; rang < args.length; rang += 1) {
+    if (PUSH_DE_TOUT.has(args[rang])) return null;
+    if (PUSH_A_VALEUR.has(args[rang])) rang += 1;
+    else if (!args[rang].startsWith("-")) positionnels.push(args[rang]);
+  }
+  const refspecs = positionnels.slice(1);
+  if (refspecs.length === 0) return [amont ?? courante];
+  return refspecs.map((refspec) => {
+    const nom = refspec.replace(/^\+/, "").split(":").pop().replace(/^refs\/heads\//, "");
+    return nom === "HEAD" || nom === "" ? courante : nom;
+  });
+};
+
+const testDuGestionnaire = ({ nom, valeurs }) =>
+  ["npm", "yarn", "bun"].includes(nom) && (["test", "t"].includes(valeurs[0]) || (valeurs[0] === "run" && /^test(:|$)/.test(valeurs[1] ?? "")));
+
+const suiteChaineeAuPush = ({ segments, avantUnPush, profil }) =>
+  segments.some((segment) => {
+    if (!avantUnPush.has(segment)) return false;
+    const lue = lireCommande(segment.mots);
+    return estUneSuite(lue, profil.scriptsCibles) || testDuGestionnaire(lue);
+  });
+
 const poussee = (_segment, commande, contexte) => {
-  const pousse = lireGit(commande)?.verbe === "push";
-  const ouvreUnePr = commande.nom === "gh" && commande.valeurs[0] === "pr" && commande.valeurs[1] === "create";
-  if (!pousse && !ouvreUnePr) return null;
-  if (valideParLHumain("PUSH_DEMANDE", DEMANDE_DE_PUSH, PUSH_NIE)(commande, contexte)) return null;
+  const git = lireGit(commande);
+  if (git?.verbe !== "push") return null;
   const { humain } = contexte;
-  return commande.affectations.includes("PUSH_DEMANDE")
-    ? `push refused, ${sansSaDemande(humain)}`
-    : `${humain} pushes or approves: a push or a PR goes out only if their last message asks for it, then prefix \`PUSH_DEMANDE=1\`. Otherwise ${rapportSansPush(humain)}.`;
+  const etat = contexte.etatDuPush(contexte.cwd);
+  const destinations = destinationsDuPush(git.args, etat) ?? [null];
+  const protegee = destinations.find((destination) => destination === null || etat.protegees.includes(destination));
+  if (protegee !== undefined && !valideParLHumain("PUSH_DEMANDE", DEMANDE_DE_PUSH, PUSH_NIE)(commande, contexte))
+    return commande.affectations.includes("PUSH_DEMANDE")
+      ? `push refused, ${sansSaDemande(humain)}`
+      : `${humain} pushes or approves the protected branches (${etat.protegees.join(", ")}): a push to ${protegee ?? "every branch, or a detached HEAD"} goes out only if their last message asks for it, then prefix \`PUSH_DEMANDE=1\`. ` +
+          `A working branch is pushed freely once the full suite passes, and its PR opens freely. Otherwise ${rapportSansPush(humain)}.`;
+  if (etat.prePush || suiteChaineeAuPush(contexte)) return null;
+  return (
+    "this repository has no pre-push hook: the full suite runs chained before the push, and the push only goes out if it is green: " +
+    '`LOG=<scratchpad>/suite.log; <full suite> > "$LOG" 2>&1 && git push <remote> <branch>; echo "EXIT=$?"`.'
+  );
 };
 
 const DOCKER_A_VALEUR = new Set(["-t", "--time", "-s", "--signal"]);
@@ -1144,6 +1206,8 @@ export const refusDuShell = (
     imagesDeLaCi = () => lireImagesDeLaCi(racine),
     demande,
     humain = HUMAIN_PAR_DEFAUT,
+    branchesProtegees = BRANCHES_PROTEGEES,
+    etatDuPush = (dossier) => lireEtatDuPush(dossier, branchesProtegees),
   },
 ) => {
   const commande = sansCorpsDeHeredoc(brute);
@@ -1166,7 +1230,9 @@ export const refusDuShell = (
     segments,
     dossiers,
     codeGarde: segmentsAuCodeGarde(segments),
-    avantUnCommit: segmentsAvantUnCommit(segments),
+    avantUnCommit: segmentsAvant(segments, "commit"),
+    avantUnPush: segmentsAvant(segments, "push"),
+    etatDuPush,
   };
   for (const [rang, segment] of segments.entries()) {
     const lue = lireCommande(segment.mots);
@@ -1221,13 +1287,15 @@ function juger() {
     const commande = String(entree.tool_input?.command ?? "");
     const cwd = entree.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
     const { racine, profil } = depotDe(dossierDeLaCommande(commande, cwd));
+    const { humain, branchesProtegees } = reglagesDe();
     const refus = refusDuShell(commande, {
       racine,
       cwd,
       profil,
       arrierePlan: entree.tool_input?.run_in_background === true,
       demande: derniereDemande(transcriptionDe(entree)),
-      humain: reglagesDe().humain,
+      humain,
+      branchesProtegees,
     });
     if (refus === null) return;
     process.stderr.write(`[garde-du-shell] refused: ${refus}\n`);

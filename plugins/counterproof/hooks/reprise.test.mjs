@@ -26,33 +26,46 @@ const depot = () => {
   return { parent, racine };
 };
 
-const tasklist = (parent, slug, lot) => writeFileSync(join(parent, `compta-${slug}.tasklist.json`), JSON.stringify(lot));
+const tasklist = (parent, slug, lot, vus) => {
+  const chemin = join(parent, `compta-${slug}.tasklist.json`);
+  writeFileSync(chemin, JSON.stringify(lot));
+  if (vus) {
+    mkdirSync(`${chemin}.juge`);
+    writeFileSync(join(`${chemin}.juge`, "etat.json"), JSON.stringify({ cas: vus }));
+  }
+};
+const unCas = (id, regle, autres = {}) => ({ id, regle, exemples: ["9 h–12 h → 3 h"], contre_exemples: ["9 h–12 h → jamais 4 h"], test: `test/${id}.test.mjs :: ${id}`, ...autres });
+const unLot = (lot, mode, cas, autres = {}) => ({
+  lot,
+  mode,
+  objectif: "La pause se retire.",
+  fini_quand: "Chaque cas est vert.",
+  cadrage: { valide: "Tim : « ok »", critique: { status: "CLEAR" } },
+  cas,
+  ...autres,
+});
+const GELE = { gel: { exit: 1, cause: "assertion" } };
+const VERT = { ...GELE, vert: { journal: "/tmp/x.log" } };
 
 test("sans task list du depot, seule la personne qui decide est nommee", () => {
   const { racine } = depot();
-  assert.equal(contexteDeReprise(racine, "compta", "Tim"), "Tim is the human who decides the product and approves push, PR and merge.");
-  assert.equal(contexteDeReprise(racine, null, "Tim"), "Tim is the human who decides the product and approves push, PR and merge.");
+  assert.equal(contexteDeReprise(racine, "compta", "Tim"), "Tim is the human who decides the product and orders the push to a protected branch and the merge.");
+  assert.equal(contexteDeReprise(racine, null, "Tim"), "Tim is the human who decides the product and orders the push to a protected branch and the merge.");
 });
 
 test("chaque task list du depot se reinjecte avec sa phase et sa prochaine step", () => {
   const { parent, racine } = depot();
-  tasklist(parent, "pause", {
-    lot: "pause",
-    mode: "bug",
-    contrat: { valide: "Tim : « ok »", critique: { status: "CLEAR" } },
-    steps: [
-      { id: "S1", must: "la pause se déduit", etat: "vert" },
-      { id: "S2", must: "un refus nomme sa cause", etat: "rouge" },
-    ],
-  });
-  tasklist(parent, "export", { lot: "export", mode: "feature", contrat: { valide: null }, steps: [] });
-  tasklist(parent, "fini", { lot: "fini", mode: "refactor", steps: [{ id: "S1", etat: "vert" }] });
-  tasklist(parent, "panne", { lot: "panne", mode: "bug", contrat: { valide: "Tim : « ok »" }, steps: [{ id: "S1", etat: "todo" }] });
-  writeFileSync(join(parent, "autre-depot-x.tasklist.json"), JSON.stringify({ lot: "x", steps: [] }));
+  tasklist(parent, "pause", unLot("pause", "bug", [unCas("PAU-1", "la pause se déduit"), unCas("PAU-2", "un refus nomme sa cause")]), { "PAU-1": VERT, "PAU-2": GELE });
+  tasklist(parent, "export", unLot("export", "feature", [unCas("EXP-1", "l'export rend un CSV")], { cadrage: { valide: null } }));
+  tasklist(parent, "fini", unLot("fini", "refactor", [unCas("FIN-1", "rien ne bouge")]), { "FIN-1": VERT });
+  tasklist(parent, "panne", unLot("panne", "bug", [unCas("PAN-1", "la panne se nomme")], { cadrage: { valide: "Tim : « ok »" } }));
+  tasklist(parent, "neuf", unLot("neuf", "bug", [unCas("NEU-1", "un cas neuf se gèle d'abord")]));
+  writeFileSync(join(parent, "autre-depot-x.tasklist.json"), JSON.stringify(unLot("x", "bug", [])));
   const contexte = contexteDeReprise(racine, "compta");
-  assert.match(contexte, /compta-pause\.tasklist\.json · lot pause \(bug\) · loop · next step S2 rouge: un refus nomme sa cause/);
-  assert.match(contexte, /compta-export\.tasklist\.json · lot export \(feature\) · scoping: contract to validate then to criticise/);
-  assert.match(contexte, /compta-panne\.tasklist\.json · lot panne \(bug\) · scoping: contract to validate then to criticise/);
+  assert.match(contexte, /compta-pause\.tasklist\.json · lot pause \(bug\) · loop · code until PAU-2 is green: un refus nomme sa cause/);
+  assert.match(contexte, /compta-neuf\.tasklist\.json · lot neuf \(bug\) · loop · write then freeze NEU-1: un cas neuf se gèle d'abord/);
+  assert.match(contexte, /compta-export\.tasklist\.json · lot export \(feature\) · scoping: contract not validated by the human/);
+  assert.match(contexte, /compta-panne\.tasklist\.json · lot panne \(bug\) · scoping: contract not criticised CLEAR/);
   assert.match(contexte, /compta-fini\.tasklist\.json · lot fini \(refactor\) · final pass/);
   assert.match(contexte, /an answer about one of them names it by its path/);
   assert.doesNotMatch(contexte, /autre-depot/);
@@ -61,8 +74,8 @@ test("chaque task list du depot se reinjecte avec sa phase et sa prochaine step"
 test("les task lists d'un depot voisin au nom plus long ne se melangent pas", () => {
   const { parent, racine } = depot();
   mkdirSync(join(parent, "compta-admin"));
-  tasklist(parent, "pause", { lot: "pause", mode: "bug", steps: [{ id: "S1", must: "m", etat: "todo" }] });
-  writeFileSync(join(parent, "compta-admin-export.tasklist.json"), JSON.stringify({ lot: "export", mode: "bug", steps: [] }));
+  tasklist(parent, "pause", unLot("pause", "bug", [unCas("PAU-1", "m")]));
+  writeFileSync(join(parent, "compta-admin-export.tasklist.json"), JSON.stringify(unLot("export", "bug", [])));
   const contexte = contexteDeReprise(racine, "compta", "Tim");
   assert.match(contexte, /lot pause/);
   assert.doesNotMatch(contexte, /compta-admin-export/);
@@ -71,8 +84,8 @@ test("les task lists d'un depot voisin au nom plus long ne se melangent pas", ()
 test("le champ depot de la task list tranche quand le nom de fichier est ambigu", () => {
   const { parent, racine } = depot();
   mkdirSync(join(parent, "compta-v2"));
-  writeFileSync(join(parent, "compta-v2-export.tasklist.json"), JSON.stringify({ lot: "v2-export", depot: "compta", mode: "bug", steps: [] }));
-  writeFileSync(join(parent, "compta-v2-import.tasklist.json"), JSON.stringify({ lot: "import", depot: "compta-v2", mode: "bug", steps: [] }));
+  writeFileSync(join(parent, "compta-v2-export.tasklist.json"), JSON.stringify(unLot("v2-export", "bug", [], { depot: "compta" })));
+  writeFileSync(join(parent, "compta-v2-import.tasklist.json"), JSON.stringify(unLot("import", "bug", [], { depot: "compta-v2" })));
   const contexte = contexteDeReprise(racine, "compta", "Tim");
   assert.match(contexte, /lot v2-export/);
   assert.doesNotMatch(contexte, /lot import/);
@@ -83,13 +96,13 @@ test("le dossier de task lists que nomme .claude/livrer.md se lit aussi", () => 
   mkdirSync(join(racine, ".claude"));
   mkdirSync(join(racine, ".lots"));
   writeFileSync(join(racine, ".claude", "livrer.md"), "# livrer\n\n- Task list : dans `./.lots/` à la racine du dépôt.\n- Commande ciblée : `node --test <fichier>`.\n");
-  writeFileSync(join(racine, ".lots", "pause.tasklist.json"), JSON.stringify({ lot: "pause", mode: "refactor", steps: [{ id: "S1", must: "m", etat: "todo" }] }));
-  assert.match(contexteDeReprise(racine, "compta", "Tim"), /\.lots\/pause\.tasklist\.json · lot pause \(refactor\) · loop · next step S1 todo: m/);
+  writeFileSync(join(racine, ".lots", "pause.tasklist.json"), JSON.stringify(unLot("pause", "refactor", [unCas("PAU-1", "m")])));
+  assert.match(contexteDeReprise(racine, "compta", "Tim"), /\.lots\/pause\.tasklist\.json · lot pause \(refactor\) · loop · write then freeze PAU-1: m/);
 });
 
 test("le hook cree les reglages a la premiere conversation et reinjecte par additionalContext", () => {
   const { parent, racine } = depot();
-  tasklist(parent, "pause", { lot: "pause", mode: "refactor", steps: [{ id: "S1", must: "m", etat: "todo" }] });
+  tasklist(parent, "pause", unLot("pause", "refactor", [unCas("PAU-1", "m")]));
   const donnees = join(parent, "donnees");
   const sortie = spawnSync(process.execPath, [SCRIPT], {
     input: JSON.stringify({ source: "compact", cwd: racine }),
@@ -100,7 +113,7 @@ test("le hook cree les reglages a la premiere conversation et reinjecte par addi
   assert.equal(existsSync(join(donnees, "counterproof.json")), true);
   const { hookSpecificOutput } = JSON.parse(sortie.stdout);
   assert.equal(hookSpecificOutput.hookEventName, "SessionStart");
-  assert.match(hookSpecificOutput.additionalContext, /next step S1 todo: m/);
+  assert.match(hookSpecificOutput.additionalContext, /write then freeze PAU-1: m/);
 });
 
 test("chaque session recoit les regles du plugin au nom de l'humain des reglages, sans celles qu'il desactive", () => {
@@ -111,7 +124,7 @@ test("chaque session recoit les regles du plugin au nom de l'humain des reglages
   const sortie = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ source: "startup", cwd: racine }), encoding: "utf8", env: { ...process.env, CLAUDE_PLUGIN_DATA: donnees } });
   const contexte = JSON.parse(sortie.stdout).hookSpecificOutput.additionalContext;
   assert.match(contexte, /^1\. \*\*The code is the evidence\.\*\*/m);
-  assert.match(contexte, /the push waits for Élodie/);
+  assert.match(contexte, /the protected branches wait for Élodie/);
   assert.match(contexte, /^10\. \*\*A hook refusal names the form that passes\.\*\*/m);
   assert.doesNotMatch(contexte, /The best commit deletes|\{human\}/);
 });
@@ -129,15 +142,11 @@ test("un depot sans profil versionne se voit proposer /counterproof:init, un dep
   assert.doesNotMatch(contexte(), /counterproof:init/);
 });
 
-test("apres une compaction, la step en cours des task lists tenues dans la session revient en entier, sans son etat d'avant", () => {
+test("apres une compaction, le cas en cours des task lists tenues dans la session revient en entier, sans l'etat de son juge", () => {
   const { parent, racine } = depot();
   const chemin = join(parent, "compta-pause.tasklist.json");
-  tasklist(parent, "pause", {
-    lot: "pause",
-    mode: "refactor",
-    steps: [{ id: "S1", must: "m", etat: "rouge", tests: ["test/pause.test.mjs"], prod: ["src/pause.mjs"], avant: { "src/pause.mjs": "blob:abc" } }],
-  });
-  tasklist(parent, "autre", { lot: "autre", mode: "bug", steps: [{ id: "S9", must: "n", etat: "todo", tests: ["test/autre.test.mjs"] }] });
+  tasklist(parent, "pause", unLot("pause", "refactor", [unCas("PAU-1", "m", { etat: "fige" })]), { "PAU-1": { ...GELE, sha_test: "blob:abc" } });
+  tasklist(parent, "autre", unLot("autre", "bug", [unCas("AUT-9", "n")]));
   const transcription = join(parent, "session.jsonl");
   writeFileSync(
     transcription,
@@ -152,10 +161,11 @@ test("apres une compaction, la step en cours des task lists tenues dans la sessi
       }).stdout,
     ).hookSpecificOutput.additionalContext;
   const apres = reprendre("compact");
-  assert.match(apres, /"tests": \[\s*"test\/pause\.test\.mjs"\s*\]/);
-  assert.match(apres, /"prod": \[\s*"src\/pause\.mjs"\s*\]/);
-  assert.doesNotMatch(apres, /blob:abc|test\/autre\.test\.mjs/);
-  assert.doesNotMatch(reprendre("startup"), /"tests"/);
+  assert.match(apres, /pause · loop · code until PAU-1 is green: m/);
+  assert.match(apres, /"test": "test\/PAU-1\.test\.mjs :: PAU-1"/);
+  assert.match(apres, /"contre_exemples": \[\s*"9 h–12 h → jamais 4 h"\s*\]/);
+  assert.doesNotMatch(apres, /blob:abc|AUT-9\.test\.mjs/);
+  assert.doesNotMatch(reprendre("startup"), /"test":/);
 });
 
 const INDEXE = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -217,7 +227,7 @@ test("sans index, ou sans statut lisible, aucune ligne de graphe n'est affirmee"
   const { racine } = depot();
   for (const contenu of [{ error: "not-indexed" }, "pas du json", ""]) {
     statut(contenu);
-    assert.equal(contexteDeReprise(racine, "compta", "Tim"), "Tim is the human who decides the product and approves push, PR and merge.");
+    assert.equal(contexteDeReprise(racine, "compta", "Tim"), "Tim is the human who decides the product and orders the push to a protected branch and the merge.");
   }
   statut({ error: "not-indexed" });
 });
@@ -229,7 +239,7 @@ test("les regles donnent d'avance les formes du shell que la garde refuse le plu
   assert.match(contexte, /verdict: `<command> > "\$LOG" 2>&1; echo "EXIT=\$\?"`/);
   assert.match(contexte, /heredoc or `sed -i` that writes a file: Write or Edit/);
   assert.match(contexte, /`git add -A`, `git add \.`, `git commit -a`: name the files/);
-  assert.match(contexte, /full suite: only before a commit, chained to it/);
+  assert.match(contexte, /full suite: once, before the push — the pre-push hook plays it, otherwise chained in front of the push/);
   assert.match(contexte, /`run_in_background`: only beyond 600 s/);
   assert.match(contexte, /redirection: into the scratchpad/);
 });
@@ -299,6 +309,6 @@ test("hors de tout depot, le hook nomme seulement la personne des reglages", () 
   });
   assert.equal(sortie.status, 0);
   const contexte = JSON.parse(sortie.stdout).hookSpecificOutput.additionalContext;
-  assert.match(contexte, /\nÉlodie is the human who decides the product and approves push, PR and merge\.$/);
+  assert.match(contexte, /\nÉlodie is the human who decides the product and orders the push to a protected branch and the merge\.$/);
   assert.doesNotMatch(contexte, /GitNexus graph|Open livrer task lists/);
 });

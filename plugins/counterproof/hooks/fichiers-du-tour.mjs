@@ -80,7 +80,7 @@ export const derniereDemande = (transcription) => {
 
 const TASKLIST = /[^\s"'`=]+\.tasklist\.json/g;
 const JUGE = "etat-du-lot.mjs";
-const LECTURE_SEULE = /^[^;&|\n]*\s--(?:prochaine|empreinte)(?![\w-])/;
+const LECTURE_SEULE = /^[^;&|\n]*\s--prochaine(?![\w-])/;
 
 const jugeOuEcrit = (commande) => commande.split(JUGE).slice(1).some((appel) => !LECTURE_SEULE.test(appel));
 

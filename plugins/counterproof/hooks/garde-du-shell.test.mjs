@@ -240,7 +240,7 @@ test("un verdict derriere un pipe ou par xargs est refuse", () => {
   refuse(["git diff --name-only | xargs pnpm -C apps/web exec eslint", "printf '%s' x | xargs eslint"], /xargs/);
 });
 
-test("une suite complete hors commit est refusee, en nommant la forme enchainee au commit", () => {
+test("une suite complete hors commit ou push est refusee, en nommant la forme enchainee au push", () => {
   const compta = [
     "pnpm test",
     "pnpm lint",
@@ -287,7 +287,7 @@ test("une suite complete hors commit est refusee, en nommant la forme enchainee 
   passe([`sh .husky/pre-push > ${SCRATCHPAD}/p.log 2>&1 && git commit -F ${SCRATCHPAD}/msg -- a.ts`, "lefthook version"], btq);
   assert.match(juge("pnpm test", cpt) ?? "", /pnpm -C <paquet> exec vitest run/);
   assert.match(juge("pnpm test", btq) ?? "", /exec jest <fichiers>/);
-  assert.match(juge("pnpm test") ?? "", /&& git commit -F <msg> -- <paths>/);
+  assert.match(juge("pnpm test") ?? "", /runs once before the push, and the pre-push hook plays it; [^`]*`[^`]*&& git push;/);
 });
 
 test("la suite complete passe quand elle precede un commit par &&", () => {
@@ -453,7 +453,7 @@ test("un merge ne part que sur demande explicite de l'humain, et jamais par --ad
 });
 
 test("un push ou un merge prefixe ne passe que si le dernier message de l'humain le demande", () => {
-  refuse(["PUSH_DEMANDE=1 git push", "PUSH_DEMANDE=1 gh pr create --fill"], /does not ask for it/, { demande: "continue le chantier" });
+  refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "continue le chantier" });
   refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "" });
   passe(["PUSH_DEMANDE=1 git push", "PUSH_DEMANDE=1 gh pr create --fill"], { demande: "ok tu peux pousser la branche" });
   passe(["PUSH_DEMANDE=1 git push -u origin x"], { demande: "go commit et push" });
@@ -490,12 +490,12 @@ test("une negation ne traverse pas la ponctuation, et une PR niee ne vaut pas de
   passe(["MERGE_DEMANDE=1 gh pr merge 3"], { demande: "no conflict, merge it" });
   refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande: "please hold off on pushing" });
   for (const demande of ["don't open a PR", "no PR", "n'ouvre pas de PR", "commite sans PR"]) {
-    refuse(["PUSH_DEMANDE=1 gh pr create --fill"], /does not ask for it/, { demande });
+    refuse(["PUSH_DEMANDE=1 git push"], /does not ask for it/, { demande });
   }
 });
 
-test("un push ou une PR ne part que sur demande explicite de l'humain", () => {
-  refuse(["git push", "git push origin feat/x", "git -C ../depot push -u origin x", "gh pr create --fill", "time -p git push", "/usr/bin/time git push", "/opt/homebrew/bin/gtimeout 60 git push"], /Tim pushes/);
+test("un push vers une branche protégée ne part que sur demande explicite de l'humain", () => {
+  refuse(["git push", "git push origin main", "git -C ../depot push -u origin main", "time -p git push", "/usr/bin/time git push", "/opt/homebrew/bin/gtimeout 60 git push"], /Tim pushes/);
   passe(["PUSH_DEMANDE=1 git push", "PUSH_DEMANDE=1 gh pr create --fill", "git fetch", "git rev-parse HEAD @{u}"]);
 });
 

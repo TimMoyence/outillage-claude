@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { griefsDuLivrable, lotsDe, racineDuLot, supprimerLaTasklist } from "../skills/livrer/scripts/etat-du-lot.mjs";
+import { griefsDuLivrable, lotDe, racineDuLot, supprimerLaTasklist } from "../skills/livrer/scripts/etat-du-lot.mjs";
 import { depotDe } from "./depots.mjs";
 import { annonceLivre, annonceUnVerdict, ETIQUETTE_DE_LA_GARDE, fichiersDuTour, livrerEnCours, tasklistsDeLaSession, transcriptionDe, travauxEnFond } from "./fichiers-du-tour.mjs";
 import { lanceDirectement } from "./lancement.mjs";
@@ -145,9 +145,10 @@ export const refusDeLaReponse = (message, humain = HUMAIN_PAR_DEFAUT, { enFond =
 };
 
 const griefsDesTasklists = (chemins, racine) =>
-  chemins.flatMap((chemin) =>
-    lotsDe(chemin).flatMap((lot) => griefsDuLivrable(lot, racineDuLot(lot, chemin, racine), chemin).map((grief) => `${lot.lot} · ${grief}`)),
-  );
+  chemins.flatMap((chemin) => {
+    const lot = lotDe(chemin);
+    return griefsDuLivrable(lot, racineDuLot(lot, chemin, racine), chemin).map((grief) => `${lot.lot} · ${grief}`);
+  });
 
 export const refusDuLivre = (message, racine, transcription) => {
   if (!annonceLivre(message)) return null;

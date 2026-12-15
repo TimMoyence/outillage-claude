@@ -20,6 +20,7 @@ export const juge = (commande, options = {}) =>
     processus: () => [],
     nonSuivies: () => [],
     imagesDeLaCi: () => [IMAGE_DE_LA_CI],
+    etatDuPush: () => ({ courante: "main", amont: "main", protegees: ["main", "production", "pre-production", "formation"], prePush: true }),
     ...options,
   });
 export const jugeDepuis = (partage) => {

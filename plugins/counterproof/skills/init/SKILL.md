@@ -35,7 +35,7 @@ Run every command of `cible` and `typecheck` once on one real file of the reposi
 ## 3. Write
 
 - `.claude/counterproof.json`: `{ "profil": … }` with the proven commands, through Write.
-- `.claude/livrer.md`, if absent: the sections `## Open`, `## Step loop` (the targeted command), `## Final pass and breaker` (what the repository's gates, CLAUDE.md and CI require), `## Commit and long passages` (the full suite exactly as the pre-push or CI runs it), and the task list folder if the repository keeps one. Each line is a fact of this repository, never a copy of the plugin rules.
+- `.claude/livrer.md`, if absent: the sections `## Open`, `## Case loop` (the targeted command, `{test}` standing for the case's test file), `## Final pass and breaker` (what the repository's gates, CLAUDE.md and CI require), `## Commit and long passages` (the full suite exactly as the pre-push or CI runs it), and the task list folder if the repository keeps one. Each line is a fact of this repository, never a copy of the plugin rules.
 - `PROFIL --verifier` must print `DERIVE=0`.
 
 ## 4. GitNexus

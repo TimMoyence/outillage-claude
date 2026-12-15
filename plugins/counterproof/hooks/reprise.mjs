@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { lotsDe, phaseDuLot, prochaineDu } from "../skills/livrer/scripts/etat-du-lot.mjs";
+import { lotDe, phaseDe, prochaineDe } from "../skills/livrer/scripts/etat-du-lot.mjs";
 import { derniereRevue } from "../skills/memoire/scripts/retours.mjs";
 import { carnetGlobal, griefsDeLaSession } from "../skills/memoire/scripts/verifier.mjs";
 import { depotDe } from "./depots.mjs";
@@ -14,7 +14,8 @@ import { annonceDuRafraichissement, rafraichirLIndex } from "./graphe.mjs";
 import { lanceDirectement, ouVide } from "./lancement.mjs";
 import { initialiserLesReglages, reglagesDe } from "./reglages.mjs";
 
-const lotsDu = ouVide(lotsDe);
+const lotDu = ouVide((chemin) => [{ ...lotDe(chemin), phase: phaseDe(chemin) }]);
+const prochaineDu = ouVide((chemin) => [prochaineDe(chemin)]);
 
 const lister = (dossier) => {
   try {
@@ -58,7 +59,7 @@ const tasklistsOuvertes = (racine, nom) => {
   ];
   return candidats
     .sort((a, b) => a.chemin.localeCompare(b.chemin))
-    .flatMap(({ chemin, garde }) => lotsDu(chemin).filter(garde).map((lot) => `- ${chemin} · lot ${lot.lot} (${lot.mode}) · ${phaseDuLot(lot)}`));
+    .flatMap(({ chemin, garde }) => lotDu(chemin).filter(garde).map((lot) => `- ${chemin} · lot ${lot.lot} (${lot.mode}) · ${lot.phase}`));
 };
 
 const grapheDu = (racine, rafraichir) => {
@@ -119,7 +120,7 @@ const revueDue = (maintenant = new Date()) => {
 };
 
 export const contexteDeReprise = (racine, nom, humain, rafraichir = rafraichirLIndex) => {
-  const tete = [`${humain} is the human who decides the product and approves push, PR and merge.`, ...grapheDu(racine, rafraichir)].join("\n");
+  const tete = [`${humain} is the human who decides the product and orders the push to a protected branch and the merge.`, ...grapheDu(racine, rafraichir)].join("\n");
   const lignes = tasklistsOuvertes(racine, nom);
   return lignes.length === 0
     ? tete
@@ -133,12 +134,12 @@ function reprendre() {
     const reglages = reglagesDe();
     const { racine, nom } = depotDe(entree.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), reglages.profils);
     const tenues = entree.source === "compact" ? tasklistsDeLaSession(transcriptionDe(entree), racine) : [];
-    const steps = tenues.map((chemin) => `${chemin}\n${lotsDu(chemin).map(prochaineDu).join("\n")}`);
+    const steps = tenues.map((chemin) => `${chemin}\n${prochaineDu(chemin).join("\n")}`);
     const additionalContext = [
       reglesPour(reglages.humain, reglages.reglesDesactivees),
       ...memoireEnDefaut(entree, racine),
       contexteDeReprise(racine, nom, reglages.humain),
-      ...(steps.length === 0 ? [] : [`Current step of the task lists this session held before the compaction, as \`ETAT <task list> --prochaine\` returns it:\n${steps.join("\n")}`]),
+      ...(steps.length === 0 ? [] : [`Current case of the task lists this session held before the compaction, as \`ETAT <task list> --prochaine\` returns it:\n${steps.join("\n")}`]),
       ...(nom === null || existsSync(join(racine, ".claude", "counterproof.json"))
         ? []
         : ["This repository has no counterproof profile yet (`.claude/counterproof.json`): `/counterproof:init` detects its commands and writes it."]),

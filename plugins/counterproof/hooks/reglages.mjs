@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const HUMAIN_PAR_DEFAUT = "the human";
+export const BRANCHES_PROTEGEES = ["main", "production", "pre-production", "formation"];
 
 const FICHIER = "counterproof.json";
 
@@ -27,6 +28,9 @@ export const reglagesDe = (dossier = process.env.CLAUDE_PLUGIN_DATA, nomGit = no
     humain: typeof fichier.humain === "string" && fichier.humain.trim() ? fichier.humain : nomDepuisGit(nomGit),
     profils: fichier.profils && typeof fichier.profils === "object" ? fichier.profils : {},
     reglesDesactivees: Array.isArray(fichier.reglesDesactivees) ? fichier.reglesDesactivees.filter(Number.isInteger) : [],
+    branchesProtegees: Array.isArray(fichier.branchesProtegees)
+      ? fichier.branchesProtegees.filter((branche) => typeof branche === "string")
+      : BRANCHES_PROTEGEES,
   };
 };
 
