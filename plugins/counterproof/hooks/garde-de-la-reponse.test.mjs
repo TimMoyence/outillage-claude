@@ -262,8 +262,7 @@ test("les memes formes se refusent en anglais, et un rapport anglais mesure pass
   ]);
 });
 
-const depotDuTour = (base, tour) => {
-  const racine = realpathSync(mkdtempSync(join(tmpdir(), "audit-")));
+const depotEcrit = (racine, base, tour) => {
   const ecrire = (fichiers) =>
     Object.entries(fichiers).forEach(([chemin, contenu]) => {
       mkdirSync(dirname(join(racine, chemin)), { recursive: true });
@@ -274,8 +273,13 @@ const depotDuTour = (base, tour) => {
   spawnSync("git", ["-C", racine, "add", "-A"]);
   spawnSync("git", ["-C", racine, "-c", "user.name=t", "-c", "user.email=t@exemple.invalid", "commit", "-q", "-m", "base"]);
   ecrire(tour);
+  return Object.keys(tour).map((chemin) => join(racine, chemin));
+};
+
+const depotDuTour = (base, tour) => {
+  const racine = realpathSync(mkdtempSync(join(tmpdir(), "audit-")));
   const transcription = join(tmpdir(), `audit-${randomUUID()}.jsonl`);
-  transcrire(transcription, Object.keys(tour).map((chemin) => join(racine, chemin)));
+  transcrire(transcription, depotEcrit(racine, base, tour));
   return (message, entree = {}) =>
     finDeTour({ session_id: `test-${randomUUID()}`, cwd: racine, transcript_path: transcription, last_assistant_message: message, ...entree }, { CLAUDE_PROJECT_DIR: racine });
 };
@@ -299,6 +303,22 @@ test("un dépôt qui expose dup:ast le joue sur le diff, et refuse sur la recopi
   assert.equal(refus.status, 2, refus.stderr);
   assert.match(refus.stderr, /pnpm -s dup:ast --diff/);
   assert.match(refus.stderr, /recopie : src\/a\.ts ~ src\/b\.ts/);
+});
+
+test("un tour qui écrit dans deux dépôts d'un même dossier audite chacun chez lui, quel que soit le dépôt d'où la session parle", () => {
+  const dossier = realpathSync(mkdtempSync(join(tmpdir(), "audit-")));
+  const [app, api] = ["app", "api"].map((nom) => join(dossier, nom));
+  const ecrits = [
+    ...depotEcrit(app, { "src/main.ts": "console.log(1);\n" }, TAUX),
+    ...depotEcrit(api, { "src/main.ts": "console.log(1);\n" }, { "src/marge.ts": "export const margeBrute = (ca: number) => ca;\n" }),
+  ];
+  const transcription = join(tmpdir(), `audit-${randomUUID()}.jsonl`);
+  transcrire(transcription, ecrits);
+  const fin = finDeTour({ session_id: `test-${randomUUID()}`, cwd: app, transcript_path: transcription, last_assistant_message: "Taux ajouté : 3 tests passent." }, { CLAUDE_PROJECT_DIR: dossier });
+  assert.equal(fin.status, 2, fin.stderr);
+  assert.doesNotMatch(fin.stderr, /outside repository/);
+  assert.match(fin.stderr, /tauxDeMarge {2}src\/taux\.ts:1 {2}no reader/);
+  assert.match(fin.stderr, /margeBrute {2}src\/marge\.ts:1 {2}no reader/);
 });
 
 test("ni une lecture ni une écriture hors code ne lancent l'audit", () => {

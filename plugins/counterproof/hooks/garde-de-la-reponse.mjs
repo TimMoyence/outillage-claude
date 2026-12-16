@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { griefsDuLivrable, lotDe, racineDuLot, supprimerLaTasklist } from "../skills/livrer/scripts/etat-du-lot.mjs";
@@ -175,20 +175,31 @@ const rapportDuLot = (ecrits, message, transcription, depot) => {
 const LIGNES_RENDUES = 40;
 const scriptDuLot = (nom) => fileURLToPath(new URL(`../skills/livrer/scripts/${nom}.mjs`, import.meta.url));
 
-const auditDeCloture = (ecrits, depot) => {
-  const code = ecrits.filter((chemin) => CODE.test(chemin)).map((chemin) => relative(depot, chemin));
-  if (code.length === 0) return null;
+const auditDuDepot = (depot, code) => {
   const commandes = [
     ["node", [scriptDuLot("formes"), "HEAD", ...code]],
     ["node", [scriptDuLot("sans-lecteur"), "HEAD", ...code]],
     ...(exposeDupAst(depot) ? [["pnpm", ["-s", "dup:ast", "--diff"]]] : []),
   ];
-  const trouvailles = commandes.flatMap(([programme, args]) => {
+  return commandes.flatMap(([programme, args]) => {
     const sortie = spawnSync(programme, args, { cwd: depot, encoding: "utf8" });
     if (sortie.status === 0) return [];
     const journal = `${sortie.stdout ?? ""}${sortie.stderr ?? ""}${sortie.error ? String(sortie.error) : ""}`.trim().split("\n").slice(-LIGNES_RENDUES).join("\n");
     return [`\`${[programme, ...args].join(" ")}\` → EXIT=${sortie.status ?? sortie.error?.code}\n${journal}`];
   });
+};
+
+const dossierExistant = (chemin) => (existsSync(chemin) || dirname(chemin) === chemin ? chemin : dossierExistant(dirname(chemin)));
+
+const depotDuFichier = (chemin) => {
+  const { racine, nom } = depotDe(dossierExistant(dirname(chemin)));
+  return nom === null ? null : racine;
+};
+
+const auditDeCloture = (ecrits) => {
+  const parDepot = Map.groupBy(ecrits.filter((chemin) => CODE.test(chemin)), depotDuFichier);
+  parDepot.delete(null);
+  const trouvailles = [...parDepot].flatMap(([depot, chemins]) => auditDuDepot(depot, chemins.map((chemin) => relative(depot, chemin))));
   return trouvailles.length === 0
     ? null
     : `Before closing, the audit of the code this turn wrote found:\n\n${trouvailles.join("\n\n")}\n\nFix the cause (absorb the copy, delete what has no reader), rerun each command until EXIT=0, then close. This requires neither a commit nor a push.`;
@@ -215,7 +226,7 @@ function juger() {
     rmSync(fichier, { force: true });
     const message = String(entree.last_assistant_message ?? "");
     const racine = process.env.CLAUDE_PROJECT_DIR ?? entree.cwd ?? process.cwd();
-    const { racine: depot, nom } = depotDe(entree.cwd ?? racine);
+    const { racine: depot } = depotDe(entree.cwd ?? racine);
     const transcription = transcriptionDe(entree);
     const refusDeLaProse = () => {
       const ecrits = codeEcritDuTour(transcription, racine);
@@ -227,9 +238,7 @@ function juger() {
             ? enFond
               ? null
               : rapportDuLot(ecrits, message, transcription, depot)
-            : nom === null
-              ? null
-              : auditDeCloture(ecrits, depot);
+            : auditDeCloture(ecrits);
       return [refusDeLaReponse(message, reglagesDe().humain, { enFond }), cloture];
     };
     const refus = [...(dejaRefusee ? [] : refusDeLaProse()), refusDuLivre(message, depot, transcription)].filter((raison) => raison !== null);
