@@ -1,6 +1,6 @@
 ---
 name: livrer
-description: The only path for writing product code. Use as soon as a request changes a behaviour of the application — "add", "fix", "the field should", "the screen must", "bug:", "refactor:", an audit finding, a resumption. Scopes the request through a brainstorm then a validated contract, writes the whole of it as one JSON task list of ordered lots of cases — one rule, its examples and counterexamples, its test — then, lot by lot, writes every test first, each seen red by the judge when it is frozen, the smallest code that turns them all green, audits, dispatches the breaker on the lot's diff and commits the lot; once every lot is committed, pushes the branch. Never for a plain read, an explanation, a document, an email or tooling.
+description: The only path for writing product code. Use as soon as a request changes a behaviour of the application — "add", "fix", "the field should", "the screen must", "bug:", "refactor:", an audit finding, a resumption. Scopes the request through a brainstorm then a validated contract, writes it as a JSON task list of lots of cases — one rule, its examples and counterexamples, its test — writes every test first, each seen red by the judge when it is frozen, then the smallest code that turns them all green, audits, dispatches the breaker on each lot's diff, then commits each lot and pushes the branch. Never for a plain read, an explanation, a document, an email or tooling.
 argument-hint: "<product reference | bug: symptom | refactor: area>"
 ---
 
