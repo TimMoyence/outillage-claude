@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { lotDe, phaseDe, prochaineDe } from "../skills/livrer/scripts/etat-du-lot.mjs";
+import { phaseDe, prochaineDe, tasklistDe } from "../skills/livrer/scripts/etat-du-lot.mjs";
 import { derniereRevue } from "../skills/memoire/scripts/retours.mjs";
 import { carnetGlobal, griefsDeLaSession } from "../skills/memoire/scripts/verifier.mjs";
 import { depotDe } from "./depots.mjs";
@@ -14,7 +14,7 @@ import { annonceDuRafraichissement, rafraichirLIndex } from "./graphe.mjs";
 import { lanceDirectement, ouVide } from "./lancement.mjs";
 import { initialiserLesReglages, reglagesDe } from "./reglages.mjs";
 
-const lotDu = ouVide((chemin) => [{ ...lotDe(chemin), phase: phaseDe(chemin) }]);
+const tasklistDu = ouVide((chemin) => [{ ...tasklistDe(chemin), phase: phaseDe(chemin) }]);
 const prochaineDu = ouVide((chemin) => [prochaineDe(chemin)]);
 
 const lister = (dossier) => {
@@ -59,7 +59,7 @@ const tasklistsOuvertes = (racine, nom) => {
   ];
   return candidats
     .sort((a, b) => a.chemin.localeCompare(b.chemin))
-    .flatMap(({ chemin, garde }) => lotDu(chemin).filter(garde).map((lot) => `- ${chemin} · lot ${lot.lot} (${lot.mode}) · ${lot.phase}`));
+    .flatMap(({ chemin, garde }) => tasklistDu(chemin).filter(garde).map((liste) => `- ${chemin} · ${liste.phase}`));
 };
 
 const grapheDu = (racine, rafraichir) => {

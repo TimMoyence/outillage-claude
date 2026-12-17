@@ -1,12 +1,12 @@
 ---
 name: livrer
-description: The only path for writing product code. Use as soon as a request changes a behaviour of the application — "add", "fix", "the field should", "the screen must", "bug:", "refactor:", an audit finding, a resumption. Scopes the request through a brainstorm then a validated contract, writes it as a JSON task list of cases — one rule, its examples and counterexamples, its test — writes every test first, each seen red by the judge when it is frozen, then the smallest code that turns them all green, audits, dispatches the final breaker on the whole diff, then commits the task list and pushes the branch. Never for a plain read, an explanation, a document, an email or tooling.
+description: The only path for writing product code. Use as soon as a request changes a behaviour of the application — "add", "fix", "the field should", "the screen must", "bug:", "refactor:", an audit finding, a resumption. Scopes the request through a brainstorm then a validated contract, writes the whole of it as one JSON task list of ordered lots of cases — one rule, its examples and counterexamples, its test — then, lot by lot, writes every test first, each seen red by the judge when it is frozen, the smallest code that turns them all green, audits, dispatches the breaker on the lot's diff and commits the lot; once every lot is committed, pushes the branch. Never for a plain read, an explanation, a document, an email or tooling.
 argument-hint: "<product reference | bug: symptom | refactor: area>"
 ---
 
 # livrer
 
-You do the work yourself: contract, tests, code, evidence. The only agent you dispatch is `counterproof:breaker`, read-only, twice: on the contract of a feature or a bug, then on the whole diff once every case is green. No breaker runs between cases. The counterproof rules of the session context and the repository's `CLAUDE.md` apply. **Read the repository's `.claude/livrer.md` before scoping**: targeted commands, full suite, inventories, task list folder; it overrides this skill. The human who decides is the one the session context names.
+You do the work yourself: contract, tests, code, evidence. The only agent you dispatch is `counterproof:breaker`, read-only: on the contract of a feature or a bug, then on each lot's diff once its cases are green. No breaker runs between cases. The counterproof rules of the session context and the repository's `CLAUDE.md` apply. **Read the repository's `.claude/livrer.md` before scoping**: targeted commands, full suite, inventories, task list folder; it overrides this skill. The human who decides is the one the session context names.
 
 > The product decides. The test engraves, seen red before the code. The smallest code turns it green. The breaker contradicts.
 
@@ -18,28 +18,29 @@ Read it first: `git fetch`, `git status -sb` and `git rev-parse --short HEAD`.
 
 `feature` and `bug: symptom` go `ALL TESTS RED → SMALLEST CODE → ALL GREEN` after a validated and criticised contract; `refactor: area` goes `ALL TESTS FROZEN GREEN → CHANGED → ALL GREEN`. A request that changes no product behaviour stops: say so, launch nothing. A question ("why…") is answered by reading, and the defect it reveals becomes the argument of a livrer.
 
-The task list is the contract, readable by a human: an objective, an end criterion, and cases, each a rule with its examples and counterexamples written `input → output`. Its evidence (fingerprints, logs, the production as it was before the code) lives in the judge's own folder next to it, `<task list>.juge/`, which nobody edits.
+The task list is the contract, readable by a human: an objective, an end criterion, and the whole request as ordered lots — the steps — each made of cases, a rule with its examples and counterexamples written `input → output`. The judge works on one lot at a time, the first not yet closed; the next opens once `--commit` closes it. Its evidence (fingerprints, logs, the production as it was before the code) lives in the judge's own folder next to it, `<task list>.juge/`, which nobody edits.
 
 `ETAT` means `node ${CLAUDE_PLUGIN_ROOT}/skills/livrer/scripts/etat-du-lot.mjs`, run from the repository root. One call per phase:
 
 | Command | Effect |
 |---|---|
-| `ETAT <task list>` | judges the batch: `LIVRABLE` or the list of what is missing |
-| `ETAT <task list> --gel [ids]` | before any code, plays each case's command (`cmd` with `{test}` replaced by the case's test file, or the case's own `cmd`) and freezes it only on the expected result: an assertion red (green in `refactor`); without ids, every case not yet frozen |
+| `ETAT <task list>` | judges the task list: `LIVRABLE` once every lot is closed and committed, or what is missing, lot by lot |
+| `ETAT <task list> --gel [ids]` | before any code, plays each case's command (`cmd` with `{test}` replaced by the case's test file, or the case's own `cmd`) and freezes it only on the expected result: an assertion red (green in `refactor`); without ids, every case of the open lot not yet frozen |
 | `ETAT <task list> --vert [ids]` | after the code, replays each frozen case: green only if neither its test nor its command moved since the freeze |
 | `ETAT <task list> --regel <id>` | a test touched after its freeze (lint, type, a neighbour, a wrong expected value): replays it on the production as it was before the code, puts the code back, refreezes only on the expected result |
-| `ETAT <task list> --breaker CLEAR\|COUNTEREXAMPLE\|ARBITRAGE "<quote>"` | records the final breaker's verdict on the batch as it stands; the judge computes the fingerprint itself |
-| `ETAT <task list> --commit` | once `LIVRABLE`: writes the commit message (the objective, then one line per case) and prints the `git commit -F <message> -- <paths>` command, the new files to add, the files left out and the neighbour's changes the commit would carry |
-| `ETAT <task list> --prochaine` | phase of the batch and current case: read it this way after a resumption |
+| `ETAT <task list> --breaker CLEAR\|COUNTEREXAMPLE\|ARBITRAGE "<quote>"` | records the breaker's verdict on the open lot as it stands; the judge computes the fingerprint itself |
+| `ETAT <task list> --commit` | once the open lot is ready: closes it, which opens the next, writes the commit message (the lot's objective, then one line per case; every closed lot git has not seen committed goes in the same message) and prints the `git commit -F <message> -- <paths>` command, the new files to add, the files left out and the neighbour's changes the commit would carry |
+| `ETAT <task list> --prochaine` | the follow-up: phase of the open lot, one line per lot (closed and its commit, open with its green cases, to come), current case: read it this way after a resumption |
 
 The judge writes each case's `etat` (`todo`, `rouge`, `fige`, `vert`) in the task list; it judges from what it saw, never from that field.
 
 Each phase is read in full when entering it:
 
 1. **SCOPE** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/cadrage.md`. A feature or a bug has neither test nor code before `cadrage.valide` and a closed `cadrage.critique`: the breaker's `CLEAR`, or the human's arbitration quoted at the cap.
-2. **MAP, WRITE THE CASES, LOOP** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/boucle.md`. One task list per session: every test written and frozen red first, then the smallest code for all of them, then `--vert`, with no breaker in between. Production code is never removed to see a red again.
-3. **FINAL PASS, AUDIT, BREAKER** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/passe-finale.md`. Audit measured in `audit`, one capped breaker pass on the delta.
-4. **COMMIT, PUSH, DELIVERED** — `ETAT` returns `LIVRABLE`; `ETAT --commit` writes the message, which you complete in the repository's words when the repository's commit rules ask for more; the commit goes out under the pre-commit hook, the batch's targeted tests already green. When the session has no open task list left, its branch is pushed in the background, the pre-push hook plays the full suite once, and the PR is opened. Then the report. The end-of-turn guard replays the judge on the task list the session wrote or passed to `ETAT`, refuses a `Delivered` it does not carry, and deletes the task list and its judge's folder on an accepted `Delivered`.
+2. **MAP, WRITE THE CASES, LOOP** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/boucle.md`. One task list per session, the whole request in it; per lot, every test written and frozen red first, then the smallest code for all of them, then `--vert`, with no breaker in between. Production code is never removed to see a red again.
+3. **FINAL PASS, AUDIT, BREAKER** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/passe-finale.md`. Per lot: audit measured in its `audit`, one capped breaker pass on its delta.
+4. **COMMIT, NEXT LOT** — `ETAT --commit` closes the lot and writes the message, which you complete in the repository's words when the repository's commit rules ask for more; the commit goes out under the pre-commit hook, the lot's targeted tests already green; if it cannot go out, the next `--commit` carries it. Back to 2 with the next lot.
+5. **PUSH, DELIVERED** — `ETAT` returns `LIVRABLE` once every lot is closed and committed. When the session has no open task list left, its branch is pushed in the background, the pre-push hook plays the full suite once, and the PR is opened. Then the report. The end-of-turn guard replays the judge on the task list the session wrote or passed to `ETAT`, refuses a `Delivered` it does not carry, and deletes the task list and its judge's folder on an accepted `Delivered`.
 
 After a compaction or a resumption, the session context lists the repository's open task lists with their phase and current case: re-read that phase's reference and `ETAT <task list> --prochaine` before acting.
 

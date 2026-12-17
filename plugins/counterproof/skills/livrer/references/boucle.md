@@ -12,33 +12,41 @@
 
 ## Write the cases — the JSON task list
 
-**One task list per session**, a file whose name ends in `.tasklist.json`: the hooks and the judge recognise no other. It lives in the folder `.claude/livrer.md` sets, as `<slug>.tasklist.json`, otherwise in `<parent folder of the repository>/<repository name>-<slug>.tasklist.json`, outside the repository. What is not in it does not exist. A resumption takes up the open task list the session context names instead of creating another. It reads as a contract: an objective, an end criterion, and **one case per observable rule**; three to eight cases for a small feature, beyond fifteen or so you split.
+**One task list per session**, a file whose name ends in `.tasklist.json`: the hooks and the judge recognise no other. It lives in the folder `.claude/livrer.md` sets, as `<slug>.tasklist.json`, otherwise in `<parent folder of the repository>/<repository name>-<slug>.tasklist.json`, outside the repository. What is not in it does not exist. A resumption takes up the open task list the session context names instead of creating another. It reads as a contract: an objective, an end criterion, and the whole request cut into **ordered lots**, each a step that delivers something on its own, made of **one case per observable rule**. No cap: the whole request goes into the one task list, so nothing is left for later; a request too large for one step gets more lots, never a second task list.
 
 ```json
 {
-  "lot": "pause", "depot": "<repository name>", "mode": "feature|bug|refactor",
-  "objectif": "The lunch break comes off the hours sold.",
-  "fini_quand": "9 h–12 h then 14 h–19 h sells 8 h, and a day without a break keeps its hours.",
+  "depot": "<repository name>",
+  "objectif": "The hours sold are right.",
+  "fini_quand": "9 h–12 h then 14 h–19 h sells 8 h, and Saturday morning sells 4 h.",
   "cadrage": { "references": [], "risques": [], "brainstorm": [], "valide": null, "critique": null },
   "cmd": "node --test {test}",
-  "fichiers": ["src/heures.mjs"],
-  "specs": [],
-  "cas": [{
-    "id": "PAU-1",
-    "regle": "The lunch break does not count in the hours sold.",
-    "exemples": ["9 h–12 h then 14 h–19 h → 8 h"],
-    "contre_exemples": ["9 h–12 h then 14 h–19 h → never 10 h"],
-    "test": "test/pause.test.mjs :: PAU-1 · the break does not count",
-    "risques": [], "proprietes": null,
-    "etat": "todo"
-  }],
-  "audit": null
+  "lots": [{
+    "lot": "pause", "mode": "feature|bug|refactor",
+    "objectif": "The lunch break comes off the hours sold.",
+    "fichiers": ["src/heures.mjs"],
+    "specs": [],
+    "cas": [{
+      "id": "PAU-1",
+      "regle": "The lunch break does not count in the hours sold.",
+      "exemples": ["9 h–12 h then 14 h–19 h → 8 h"],
+      "contre_exemples": ["9 h–12 h then 14 h–19 h → never 10 h"],
+      "test": "test/pause.test.mjs :: PAU-1 · the break does not count",
+      "risques": [], "proprietes": null,
+      "etat": "todo"
+    }],
+    "audit": null
+  }, {
+    "lot": "samedi", "mode": "feature", "objectif": "Saturday morning sells four hours.", "fichiers": ["src/samedi.mjs"], "cas": ["…"], "audit": null
+  }]
 }
 ```
 
+- **`lots`**: in the order they are delivered. A lot's name scopes its commit and its cases' ids are unique across the task list. The contract (`cadrage`) covers the whole task list and is criticised once; each lot then runs the whole cycle — every test frozen, the code, `--vert`, audit, breaker on its diff, `--commit` — and only then does the next one open: the judge refuses a case of a lot to come.
+
 - **`regle`**: one sentence, observable, decidable, in the screen's words. Its `id` carries the product reference and goes into the test's title.
 - **`exemples`**: `input → exact output` (the value, or the refusal with its whole sentence). **`contre_exemples`**: `input → what must never come out` — the wrong value the bug gave, the neighbouring case the rule must not swallow. A feature or a bug needs both; a `refactor` needs examples of what exists. Each one becomes an assertion of the case's test.
-- **`cmd`**: the targeted command of `.claude/livrer.md`, `{test}` standing for the case's test file; a case whose command differs carries its own `cmd`. **`fichiers`**: every production file the batch creates or modifies, listed before the first freeze. **`specs`**: the small specs of the public functions the batch creates.
+- **`cmd`**: the targeted command of `.claude/livrer.md`, `{test}` standing for the case's test file; a case whose command differs carries its own `cmd`. **`fichiers`**: every production file the lot creates or modifies, listed before its first freeze. **`specs`**: the small specs of the public functions the lot creates.
 - `etat` is written by the judge, never by hand.
 - Each case can turn green on its own; otherwise the cut is wrong. A case that only crosses one technical layer is not a behaviour.
 - Two cases never freeze the same test file: the judge fingerprints the whole file. A case added after a counterexample goes into a test file of its own.
@@ -47,9 +55,9 @@
 
 ## Loop — every test, then the code
 
-Test-driven over the whole task list: every test is written and seen red before the first line of production code, then the smallest code turns them all green. No breaker runs in between: the final breaker attacks the whole diff once every case is green (`passe-finale.md`). Background work never stops the work it does not block: the next test, the map or the audit reads move on. When nothing is left but its result, end the turn by naming what runs (the breaker, the push and its pre-push), never by a `sleep`: its notification brings you back, and the end-of-turn guard lets that turn through.
+Test-driven lot by lot: every test of the open lot is written and seen red before its first line of production code, then the smallest code turns them all green. No breaker runs between cases: the lot's breaker attacks its whole diff once every case is green (`passe-finale.md`). `ETAT <task list> --prochaine` is the follow-up: the open lot and its next step, one line per lot (closed and its commit, open with its green cases, to come with its case count). Background work never stops the work it does not block: the next test, the map or the audit reads move on. When nothing is left but its result, end the turn by naming what runs (the breaker, the push and its pre-push), never by a `sleep`: its notification brings you back, and the end-of-turn guard lets that turn through.
 
-1. **Write every test**, case by case in the task list's order. A test speaks product: it mounts the screen, calls the use case, plays the route. No file shape, no counter, no convention. Its title carries the case's `id`. Each example and counterexample of the case, the confirmation's `a_graver` included, is one of its assertions. A public function the batch creates also gets its small spec, listed in `specs`, which calls it on its edge cases. A refusal is engraved by its whole sentence, after the accepted edge case; a text assertion is limited to its region; an asserted absence comes with a presence. Expected values come from the fixture or the judge, never from mental arithmetic. A new module the tests import exists as its exported skeleton returning a neutral value, so that the red is the rule's, not a loading failure.
+1. **Write every test** of the open lot, case by case in its order. A test speaks product: it mounts the screen, calls the use case, plays the route. No file shape, no counter, no convention. Its title carries the case's `id`. Each example and counterexample of the case, the confirmation's `a_graver` included, is one of its assertions. A public function the batch creates also gets its small spec, listed in `specs`, which calls it on its edge cases. A refusal is engraved by its whole sentence, after the accepted edge case; a text assertion is limited to its region; an asserted absence comes with a presence. Expected values come from the fixture or the judge, never from mental arithmetic. A new module the tests import exists as its exported skeleton returning a neutral value, so that the red is the rule's, not a loading failure.
 2. **Freeze every case**: the test files pass, before their freeze, every check that will read them before the commit: formatter, lint (title length included), typecheck (`tsc`, `vue-tsc`, `mypy`), and the repository's gates in `.claude/livrer.md` that read tests (duplication, unused exports); a shared fixture is extracted now, not after. Each fix after the freeze moves the test, and the judge refuses it. Then `ETAT <task list> --gel`, one call for every case. The judge plays each command on the tree as it stands, before any code, and freezes a case only on the expected result:
    - `feature` and `bug`: an assertion red. A green is refused: the test proves nothing, the case or the test is wrong, back to 1. A loading red (`SyntaxError`, `ReferenceError`, missing export, call to a missing import binding, module not found, `error TS`) is refused: the skeleton does not hold. A runtime `TypeError` is not a loading failure: it passes as an unknown cause. A red of unknown cause passes: check in its log that it really comes from the rule's assertion, and the breaker looks at it.
    - `refactor`: a green, because the test freezes what exists.

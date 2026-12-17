@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { lanceDirectement } from "../../../hooks/lancement.mjs";
-import { cheminDe, racineDuLot } from "../../livrer/scripts/etat-du-lot.mjs";
+import { cheminDe, racineDe } from "../../livrer/scripts/etat-du-lot.mjs";
 
 const ATTENDUS = ["autorise", "refuse"];
 
@@ -49,7 +49,7 @@ export const griefsDeLaCarte = (document, racine) => {
 if (lanceDirectement(import.meta.url)) {
   const chemin = process.argv[2];
   const carte = carteDe(JSON.parse(readFileSync(chemin, "utf8")));
-  const griefs = griefsDeLaCarte(carte, racineDuLot(carte, chemin, process.cwd()));
+  const griefs = griefsDeLaCarte(carte, racineDe(carte, chemin, process.cwd()));
   const { cas } = carte;
   const couverts = cas.filter((unCas) => !griefs.some((grief) => grief.startsWith(`${unCas.id}:`) || grief.startsWith(`${unCas.id} `))).length;
   const gestes = carte.ecrans.flatMap((ecran) => ecran.gestes ?? []).length;

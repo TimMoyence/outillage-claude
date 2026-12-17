@@ -7,7 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { causeDuRouge, griefsDuLivrable, lotDe, supprimerLaTasklist } from "./etat-du-lot.mjs";
+import { causeDuRouge, griefsDuLivrable, supprimerLaTasklist, tasklistDe } from "./etat-du-lot.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./etat-du-lot.mjs", import.meta.url));
 const { NODE_TEST_CONTEXT: _contexteDuLanceur, ...HORS_DU_LANCEUR } = process.env;
@@ -28,33 +28,68 @@ const unCas = (id = "PAU-1", fichier = "heures.test.mjs") => ({
   etat: "todo",
 });
 
+const AUDIT_MESURE = { shortstat: "1 file changed", duplications: "FORMES=0", jumelles: "aucune", familles: "git grep -n pause → 0 autre", orphelins: "SANS_LECTEUR=0" };
+
 const unLot = (mode, cas) => ({
   lot: "pause",
   mode,
   objectif: "La pause de midi se retire des heures vendues.",
+  fichiers: ["heures.mjs"],
+  cas,
+  audit: { ...AUDIT_MESURE },
+});
+
+const LOT_DU_SAMEDI = {
+  lot: "samedi",
+  mode: "feature",
+  objectif: "Le samedi vend quatre heures.",
+  fichiers: ["samedi.mjs"],
+  cas: [
+    {
+      id: "SAM-1",
+      regle: "Le samedi matin vend 4 h.",
+      exemples: ["samedi 8 h–12 h → 4 h"],
+      contre_exemples: ["samedi 8 h–12 h → jamais 0 h"],
+      test: "samedi.test.mjs :: SAM-1 · samedi",
+      etat: "todo",
+    },
+  ],
+  audit: { ...AUDIT_MESURE },
+};
+const TEST_DU_SAMEDI = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { samedi } from './samedi.mjs';\ntest('SAM-1 · samedi', () => assert.equal(samedi(), 4));\n";
+
+const uneTasklist = (lots) => ({
+  objectif: "Les heures vendues sont justes.",
   fini_quand: "9 h–12 h puis 14 h–19 h vend 8 h, une journée sans pause garde ses heures.",
   cadrage: { valide: "Tim, 2026-12-15 : « ok »", critique: { status: "CLEAR" } },
   cmd: "node --test {test}",
-  fichiers: ["heures.mjs"],
-  cas,
-  audit: { shortstat: "1 file changed", duplications: "FORMES=0", jumelles: "aucune", familles: "git grep -n pause → 0 autre", orphelins: "SANS_LECTEUR=0" },
+  lots,
 });
 
-const chantier = ({ mode = "bug", production = AVANT, tests = { "heures.test.mjs": TEST_DE_LA_REGLE }, cas = [unCas()] } = {}) => {
+const chantier = ({ mode = "bug", production = AVANT, tests = { "heures.test.mjs": TEST_DE_LA_REGLE }, cas = [unCas()], lots = [unLot(mode, cas)] } = {}) => {
   const racine = realpathSync(mkdtempSync(join(tmpdir(), "etat-du-lot-")));
   writeFileSync(join(racine, "heures.mjs"), production);
   for (const [fichier, contenu] of Object.entries(tests)) writeFileSync(join(racine, fichier), contenu);
   const tasklist = join(dirname(racine), `${basename(racine)}-pause.tasklist.json`);
-  writeFileSync(tasklist, JSON.stringify(unLot(mode, cas), null, 2));
+  writeFileSync(tasklist, JSON.stringify(uneTasklist(lots), null, 2));
   return { racine, tasklist };
 };
 
+const deuxLots = () => {
+  const chemins = chantier({ tests: { "heures.test.mjs": TEST_DE_LA_REGLE, "samedi.test.mjs": TEST_DU_SAMEDI }, lots: [unLot("bug", [unCas()]), structuredClone(LOT_DU_SAMEDI)] });
+  writeFileSync(join(chemins.racine, "samedi.mjs"), "export const samedi = () => 0;\n");
+  return chemins;
+};
+
 const lu = (tasklist) => JSON.parse(readFileSync(tasklist, "utf8"));
+const casDe = (tasklist) => lu(tasklist).lots[0].cas;
 const vuParLeJuge = (tasklist) => JSON.parse(readFileSync(join(`${tasklist}.juge`, "etat.json"), "utf8"));
+const vuDuLot = (tasklist, lot = "pause") => vuParLeJuge(tasklist).lots[lot];
+const vuDuCas = (tasklist, id = "PAU-1") => vuDuLot(tasklist).cas[id];
 const avec = (tasklist, changer) => {
-  const lot = lu(tasklist);
-  changer(lot);
-  writeFileSync(tasklist, JSON.stringify(lot, null, 2));
+  const contenu = lu(tasklist);
+  changer(contenu.lots[0], contenu);
+  writeFileSync(tasklist, JSON.stringify(contenu, null, 2));
 };
 const reussi = (passage) => {
   assert.equal(passage.status, 0, passage.stdout + passage.stderr);
@@ -67,16 +102,21 @@ const vertEtClear = (options, chemins = chantier(options)) => {
   reussi(etat(chemins.racine, chemins.tasklist, "--breaker", "CLEAR"));
   return chemins;
 };
-const griefs = ({ racine, tasklist }) => griefsDuLivrable(lotDe(tasklist), racine, tasklist);
+const griefs = ({ racine, tasklist }) => griefsDuLivrable(tasklistDe(tasklist), racine, tasklist);
+const PRET = ["pause · ready: --commit closes it, then the commit"];
+const clos = (chemins) => {
+  reussi(etat(chemins.racine, chemins.tasklist, "--commit"));
+  return chemins;
+};
 
 test("le gel joue le cas avant le code : rouge sur l'assertion, la task list ne prend que l'état, les preuves vivent chez le juge", () => {
   const { racine, tasklist } = chantier();
   const gel = reussi(etat(racine, tasklist, "--gel"));
   assert.match(gel.stdout, /^PAU-1 frozen: node --test heures\.test\.mjs → EXIT=1, assertion red \(log \S+\)$/m);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), AVANT);
-  const cas = lu(tasklist).cas[0];
+  const cas = casDe(tasklist)[0];
   assert.deepEqual(cas, { ...unCas(), etat: "rouge" });
-  const vu = vuParLeJuge(tasklist).cas["PAU-1"];
+  const vu = vuDuCas(tasklist);
   assert.deepEqual(vu.gel, { exit: 1, cause: "assertion" });
   assert.equal(vu.cmd, "node --test heures.test.mjs");
   assert.equal(vu.sha_test, spawnSync("git", ["hash-object", join(racine, "heures.test.mjs")], { encoding: "utf8" }).stdout.trim());
@@ -94,7 +134,7 @@ test("un seul --gel gèle tous les cas, chacun par la commande du lot appliquée
   assert.match(gel.stdout, /^PAU-1 frozen: node --test heures\.test\.mjs → EXIT=1/m);
   assert.match(gel.stdout, /^PAU-2 frozen: node --test samedi\.test\.mjs → EXIT=1/m);
   assert.deepEqual(
-    lu(tasklist).cas.map((cas) => cas.etat),
+    casDe(tasklist).map((cas) => cas.etat),
     ["rouge", "rouge"],
   );
 });
@@ -108,10 +148,10 @@ test("un cas qui passe avant le code ne se gèle pas, les autres se gèlent, et 
   assert.equal(gel.status, 1, gel.stdout);
   assert.match(gel.stdout, /^PAU-1 not frozen: node --test heures\.test\.mjs passes before the code, the test does not prove the rule/m);
   assert.deepEqual(
-    lu(tasklist).cas.map((cas) => cas.etat),
+    casDe(tasklist).map((cas) => cas.etat),
     ["todo", "rouge"],
   );
-  assert.deepEqual(Object.keys(vuParLeJuge(tasklist).cas), ["PAU-2"]);
+  assert.deepEqual(Object.keys(vuDuLot(tasklist).cas), ["PAU-2"]);
 });
 
 test("une commande propre au cas remplace celle du lot", () => {
@@ -128,27 +168,27 @@ test("un rouge de chargement ne se gèle pas : squelette vide ou sans le symbole
     const gel = etat(racine, tasklist, "--gel");
     assert.equal(gel.status, 1, `${JSON.stringify(squelette)} : ${gel.stdout}`);
     assert.match(gel.stdout, /PAU-1 not frozen: node --test heures\.test\.mjs fails at loading, not on the rule's assertion/);
-    assert.equal(lu(tasklist).cas[0].etat, "todo");
+    assert.equal(casDe(tasklist)[0].etat, "todo");
   }
   const { racine, tasklist } = chantier({ production: "export const heures = () => 0;\n" });
   reussi(etat(racine, tasklist, "--gel"));
-  assert.equal(vuParLeJuge(tasklist).cas["PAU-1"].gel.cause, "assertion");
+  assert.equal(vuDuCas(tasklist).gel.cause, "assertion");
 });
 
 test("seul un rouge de chargement bloque le gel : une cause inconnue passe, écrite et affichée", () => {
   const { racine, tasklist } = chantier();
-  avec(tasklist, (lot) => {
-    lot.cmd = "echo 'Error: fixture introuvable'; exit 1";
+  avec(tasklist, (_lot, liste) => {
+    liste.cmd = "echo 'Error: fixture introuvable'; exit 1";
   });
   const gel = reussi(etat(racine, tasklist, "--gel"));
   assert.match(gel.stdout, /red of unknown cause: check that it comes from the rule's assertion/);
-  assert.equal(vuParLeJuge(tasklist).cas["PAU-1"].gel.cause, "inconnue");
+  assert.equal(vuDuCas(tasklist).gel.cause, "inconnue");
 });
 
 test("une commande verte avant le code mais bavarde n'est pas prise pour un rouge", () => {
   const { racine, tasklist } = chantier();
-  avec(tasklist, (lot) => {
-    lot.cmd = "head -c 2000000 /dev/zero; exit 0";
+  avec(tasklist, (_lot, liste) => {
+    liste.cmd = "head -c 2000000 /dev/zero; exit 0";
   });
   const gel = etat(racine, tasklist, "--gel");
   assert.equal(gel.status, 1, gel.stdout + gel.stderr);
@@ -157,32 +197,32 @@ test("une commande verte avant le code mais bavarde n'est pas prise pour un roug
 
 test("une commande coupée par un signal ne gèle rien", () => {
   const { racine, tasklist } = chantier();
-  avec(tasklist, (lot) => {
-    lot.cmd = "kill -TERM $$";
+  avec(tasklist, (_lot, liste) => {
+    liste.cmd = "kill -TERM $$";
   });
   const gel = etat(racine, tasklist, "--gel");
   assert.equal(gel.status, 2, gel.stdout + gel.stderr);
   assert.match(gel.stdout, /PAU-1 not frozen: kill -TERM \$\$ cut by SIGTERM/);
-  assert.equal(lu(tasklist).cas[0].etat, "todo");
+  assert.equal(casDe(tasklist)[0].etat, "todo");
 });
 
 test("un cas sans commande, ni la sienne ni celle du lot, ne se gèle pas", () => {
   const { racine, tasklist } = chantier();
-  avec(tasklist, (lot) => {
-    delete lot.cmd;
+  avec(tasklist, (_lot, liste) => {
+    delete liste.cmd;
   });
   const gel = etat(racine, tasklist, "--gel");
   assert.equal(gel.status, 2, gel.stdout);
-  assert.match(gel.stdout, /PAU-1: the freeze plays a command: give the batch a cmd with \{test\}, or the case its own cmd/);
+  assert.match(gel.stdout, /PAU-1: the freeze plays a command: give the task list a cmd with \{test\}, or the case its own cmd/);
 });
 
 test("un cas déjà gelé ne se regèle pas par --gel : un test retouché passe par --regel", () => {
   const { racine, tasklist } = chantier();
   reussi(etat(racine, tasklist, "--gel"));
-  const sha = vuParLeJuge(tasklist).cas["PAU-1"].sha_test;
+  const sha = vuDuCas(tasklist).sha_test;
   writeFileSync(join(racine, "heures.test.mjs"), RETOUCHE);
   assert.match(reussi(etat(racine, tasklist, "--gel")).stdout, /^PAU-1 already frozen: a test touched since goes through --regel PAU-1$/m);
-  assert.equal(vuParLeJuge(tasklist).cas["PAU-1"].sha_test, sha);
+  assert.equal(vuDuCas(tasklist).sha_test, sha);
 });
 
 test("le gel tient sans git : seul bash joue la commande, l'empreinte du test étant celle de git hash-object", () => {
@@ -192,14 +232,14 @@ test("le gel tient sans git : seul bash joue la commande, l'empreinte du test é
   symlinkSync(process.execPath, join(sansGit, "node"));
   const gel = spawnSync(process.execPath, [SCRIPT, tasklist, "--gel"], { cwd: racine, encoding: "utf8", env: { ...HORS_DU_LANCEUR, PATH: sansGit } });
   assert.equal(gel.status, 0, gel.stdout + gel.stderr);
-  assert.equal(vuParLeJuge(tasklist).cas["PAU-1"].sha_test, spawnSync("git", ["hash-object", join(racine, "heures.test.mjs")], { encoding: "utf8" }).stdout.trim());
+  assert.equal(vuDuCas(tasklist).sha_test, spawnSync("git", ["hash-object", join(racine, "heures.test.mjs")], { encoding: "utf8" }).stdout.trim());
 });
 
 test("en refactor, le gel exige le test vert sur l'existant, et le cas est figé", () => {
   const vert = chantier({ mode: "refactor", production: CODE });
   reussi(etat(vert.racine, vert.tasklist, "--gel"));
-  assert.equal(lu(vert.tasklist).cas[0].etat, "fige");
-  assert.deepEqual(vuParLeJuge(vert.tasklist).cas["PAU-1"].gel, { exit: 0, cause: null });
+  assert.equal(casDe(vert.tasklist)[0].etat, "fige");
+  assert.deepEqual(vuDuCas(vert.tasklist).gel, { exit: 0, cause: null });
   const rouge = chantier({ mode: "refactor" });
   const gel = etat(rouge.racine, rouge.tasklist, "--gel");
   assert.equal(gel.status, 1, gel.stdout);
@@ -212,7 +252,7 @@ test("--vert joue chaque cas après le code : le juge écrit vert et rappelle le
   writeFileSync(join(racine, "heures.mjs"), CODE);
   const vert = reussi(etat(racine, tasklist, "--vert"));
   assert.match(vert.stdout, /^PAU-1 green: node --test heures\.test\.mjs → EXIT=0 \(log \S+\); at the freeze EXIT=1, assertion red$/m);
-  assert.equal(lu(tasklist).cas[0].etat, "vert");
+  assert.equal(casDe(tasklist)[0].etat, "vert");
 });
 
 test("--vert laisse rouge un cas que le code ne fait pas encore passer, et le dit", () => {
@@ -221,7 +261,7 @@ test("--vert laisse rouge un cas que le code ne fait pas encore passer, et le di
   const vert = etat(racine, tasklist, "--vert");
   assert.equal(vert.status, 1, vert.stdout);
   assert.match(vert.stdout, /^PAU-1 still red: node --test heures\.test\.mjs → EXIT=1 \(log \S+\)$/m);
-  assert.equal(lu(tasklist).cas[0].etat, "rouge");
+  assert.equal(casDe(tasklist)[0].etat, "rouge");
 });
 
 test("--vert refuse un cas jamais gelé, un test qui a bougé et une commande qui a changé depuis le gel", () => {
@@ -235,11 +275,11 @@ test("--vert refuse un cas jamais gelé, un test qui a bougé et une commande qu
   writeFileSync(join(racine, "heures.test.mjs"), RETOUCHE);
   assert.match(etat(racine, tasklist, "--vert").stdout, /^PAU-1: the test moved since its freeze: --regel PAU-1$/m);
   writeFileSync(join(racine, "heures.test.mjs"), TEST_DE_LA_REGLE);
-  avec(tasklist, (lot) => {
-    lot.cmd = "node --test --test-reporter=spec {test}";
+  avec(tasklist, (_lot, liste) => {
+    liste.cmd = "node --test --test-reporter=spec {test}";
   });
   assert.match(etat(racine, tasklist, "--vert").stdout, /^PAU-1: the command moved since its freeze \(node --test heures\.test\.mjs\)$/m);
-  assert.equal(lu(tasklist).cas[0].etat, "rouge");
+  assert.equal(casDe(tasklist)[0].etat, "rouge");
 });
 
 test("un test retouché après son gel se regèle s'il échoue encore sur la production d'avant, puis la production revient", () => {
@@ -251,23 +291,23 @@ test("un test retouché après son gel se regèle s'il échoue encore sur la pro
   const regel = reussi(etat(racine, tasklist, "--regel", "PAU-1"));
   assert.match(regel.stdout, /^PAU-1 refrozen: node --test heures\.test\.mjs → EXIT=1, assertion red on the production before the code \(log \S+\): --vert once the code is back$/m);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), CODE);
-  const vu = vuParLeJuge(tasklist).cas["PAU-1"];
+  const vu = vuDuCas(tasklist);
   assert.equal(vu.sha_test, spawnSync("git", ["hash-object", join(racine, "heures.test.mjs")], { encoding: "utf8" }).stdout.trim());
   assert.deepEqual([vu.gel, vu.vert], [{ exit: 1, cause: "assertion", regel: true }, undefined]);
-  assert.equal(lu(tasklist).cas[0].etat, "rouge");
+  assert.equal(casDe(tasklist)[0].etat, "rouge");
 });
 
 test("un test assoupli après son gel ne se regèle pas : il passe sur la production d'avant", () => {
   const { racine, tasklist } = chantier();
   reussi(etat(racine, tasklist, "--gel"));
-  const sha = vuParLeJuge(tasklist).cas["PAU-1"].sha_test;
+  const sha = vuDuCas(tasklist).sha_test;
   writeFileSync(join(racine, "heures.mjs"), CODE);
   writeFileSync(join(racine, "heures.test.mjs"), TEST_QUI_PASSE_TOUJOURS);
   const regel = etat(racine, tasklist, "--regel", "PAU-1");
   assert.equal(regel.status, 1, regel.stdout);
   assert.match(regel.stdout, /PAU-1 not refrozen: node --test heures\.test\.mjs passes before the code, the test does not prove the rule/);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), CODE);
-  assert.equal(vuParLeJuge(tasklist).cas["PAU-1"].sha_test, sha);
+  assert.equal(vuDuCas(tasklist).sha_test, sha);
 });
 
 test("un fichier qu'une voisine écrit pendant le rejeu reste tel qu'elle l'a laissé, et le code du cas est rangé à part", () => {
@@ -294,7 +334,7 @@ test("en refactor, le regel exige le test vert sur l'existant d'avant, et renvoi
   const regel = reussi(etat(racine, tasklist, "--regel", "PAU-1"));
   assert.match(regel.stdout, /PAU-1 refrozen: node --test heures\.test\.mjs → EXIT=0 on the production before the code/);
   assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), "export const heures = () => 4 + 4;\n");
-  assert.equal(lu(tasklist).cas[0].etat, "fige");
+  assert.equal(casDe(tasklist)[0].etat, "fige");
 });
 
 test("le regel ne vaut que pour un cas gelé, et rejoue tel quel un fichier entré au lot après le gel", () => {
@@ -321,7 +361,7 @@ test("--breaker CLEAR ne s'écrit que sur l'état que le juge a vu tout vert, et
   assert.match(tropTot.stdout, /the breaker's verdict holds for a state the judge saw all green: --vert on this state first/);
   reussi(etat(racine, tasklist, "--vert"));
   assert.match(reussi(etat(racine, tasklist, "--breaker", "CLEAR")).stdout, /^breaker CLEAR recorded on the batch as it stands \([0-9a-f]{16}\)$/m);
-  assert.deepEqual(griefs({ racine, tasklist }), []);
+  assert.deepEqual(griefs({ racine, tasklist }), PRET);
 });
 
 test("un COUNTEREXAMPLE compte ses passes ; l'arbitrage cité de l'humain ne ferme qu'à la troisième", () => {
@@ -336,13 +376,115 @@ test("un COUNTEREXAMPLE compte ses passes ; l'arbitrage cité de l'humain ne fer
   assert.match(reussi(etat(racine, tasklist, "--breaker", "COUNTEREXAMPLE")).stdout, /pass 3 in COUNTEREXAMPLE.+--breaker ARBITRAGE/);
   assert.match(etat(racine, tasklist, "--breaker", "ARBITRAGE", "  ").stdout, /an arbitration quotes the human/);
   reussi(etat(racine, tasklist, "--breaker", "ARBITRAGE", arbitrage));
-  assert.deepEqual(griefs({ racine, tasklist }), []);
+  assert.deepEqual(griefs({ racine, tasklist }), PRET);
   assert.equal(etat(racine, tasklist, "--breaker", "BLOCK").status, 2);
 });
 
-test("un lot gelé, vert, audité et CLEAR sur son état actuel est livrable", () => {
-  const { racine, tasklist } = vertEtClear();
+test("un lot gelé, vert, audité et CLEAR se clôt par --commit, et la task list close est livrable", () => {
+  const chemins = vertEtClear();
+  const juge = etat(chemins.racine, chemins.tasklist);
+  assert.equal(juge.status, 1);
+  assert.equal(juge.stdout, `${PRET[0]}\n`);
+  clos(chemins);
+  assert.equal(reussi(etat(chemins.racine, chemins.tasklist)).stdout, "LIVRABLE\n");
+});
+
+test("une task list se joue lot après lot : le gel ne touche que le lot en cours, un cas d'un lot à venir se refuse", () => {
+  const { racine, tasklist } = deuxLots();
+  const gel = reussi(etat(racine, tasklist, "--gel"));
+  assert.match(gel.stdout, /^PAU-1 frozen/m);
+  assert.doesNotMatch(gel.stdout, /SAM-1/);
+  const enAvance = etat(racine, tasklist, "--gel", "SAM-1");
+  assert.equal(enAvance.status, 2, enAvance.stdout);
+  assert.match(enAvance.stdout, /^SAM-1 belongs to the lot samedi, which opens once pause is closed by --commit$/m);
+  assert.match(griefs({ racine, tasklist }).join("\n"), /^samedi · to come after pause: 1 case$/m);
+});
+
+const livrerLeLot = ({ racine, tasklist }, fichier, code) => {
+  reussi(etat(racine, tasklist, "--gel"));
+  writeFileSync(join(racine, fichier), code);
+  reussi(etat(racine, tasklist, "--vert"));
+  reussi(etat(racine, tasklist, "--breaker", "CLEAR"));
+};
+
+test("--commit clôt le lot en cours et ouvre le suivant ; --prochaine suit chaque lot jusqu'au dernier", () => {
+  const chemins = deuxLots();
+  const { racine, tasklist } = chemins;
+  livrerLeLot(chemins, "heures.mjs", CODE);
+  assert.match(reussi(etat(racine, tasklist, "--prochaine")).stdout, /^pause · final pass: audit, breaker, then --commit\n→ pause · 1\/1 cases green\n· samedi · to come, 1 case\n$/);
+  clos(chemins);
+  const suivi = reussi(etat(racine, tasklist, "--prochaine")).stdout;
+  assert.match(suivi, /^samedi · loop · write then freeze SAM-1: Le samedi matin vend 4 h\.$/m);
+  assert.match(suivi, /^✓ pause · closed$/m);
+  assert.match(suivi, /^→ samedi · 0\/1 cases green$/m);
+  assert.match(suivi, /"id": "SAM-1"/);
+  livrerLeLot(chemins, "samedi.mjs", "export const samedi = () => 4;\n");
+  assert.match(vuDuLot(tasklist, "samedi").breaker.status, /^CLEAR$/);
+  clos(chemins);
   assert.equal(reussi(etat(racine, tasklist)).stdout, "LIVRABLE\n");
+  assert.match(reussi(etat(racine, tasklist, "--prochaine")).stdout, /^delivered: every lot closed\n✓ pause · closed\n✓ samedi · closed\n$/);
+});
+
+test("le dernier lot clos qui bouge se rouvre : --vert et le breaker sur le delta avant un nouveau --commit", () => {
+  const chemins = clos(vertEtClear());
+  writeFileSync(join(chemins.racine, "heures.mjs"), "export const heures = () => 4 + 4;\n");
+  const manque = griefs(chemins).join("\n");
+  assert.match(manque, /^pause · the batch moved since the judge saw every case green: --vert$/m);
+  assert.match(manque, /^pause · the batch moved since the breaker's judgement: rerun it on the delta$/m);
+  const rouvert = etat(chemins.racine, chemins.tasklist, "--vert");
+  assert.equal(rouvert.status, 0, rouvert.stdout);
+  writeFileSync(join(chemins.racine, "heures.mjs"), CODE);
+  reussi(etat(chemins.racine, chemins.tasklist, "--vert"));
+  assert.deepEqual(griefs(chemins), []);
+});
+
+const enGit = (chemins) => {
+  for (const args of [["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base"]]) spawnSync("git", ["-C", chemins.racine, ...args]);
+  return chemins;
+};
+const jouerLeCommit = (racine, sortie) => {
+  const neufs = /^new files: (git add -- .+)$/m.exec(sortie)?.[1];
+  const commit = /^git commit (-F .+)$/m.exec(sortie)?.[1];
+  assert.ok(commit, sortie);
+  const passage = spawnSync("bash", ["-c", `${neufs ?? "true"} && git -c user.name=t -c user.email=t@t commit -q ${commit}`], { cwd: racine, encoding: "utf8" });
+  assert.equal(passage.status, 0, passage.stderr);
+};
+
+test("le livré attend le commit de chaque lot ; un lot dont le commit n'a pas pu partir part avec le suivant", () => {
+  const chemins = enGit(deuxLots());
+  const { racine, tasklist } = chemins;
+  spawnSync("git", ["-C", racine, "rm", "-q", "--cached", "heures.test.mjs", "samedi.test.mjs"]);
+  spawnSync("git", ["-C", racine, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "sans tests"]);
+  livrerLeLot(chemins, "heures.mjs", CODE);
+  clos(chemins);
+  assert.match(griefs(chemins).join("\n"), /^pause · closed, its commit not seen in git: run the commit --commit printed$/m);
+  assert.match(reussi(etat(racine, tasklist, "--prochaine")).stdout, /^✓ pause · closed, commit not seen$/m);
+  livrerLeLot(chemins, "samedi.mjs", "export const samedi = () => 4;\n");
+  const commit = reussi(etat(racine, tasklist, "--commit")).stdout;
+  assert.equal(
+    readFileSync(`${tasklist}.juge/message.txt`, "utf8"),
+    "feat: Les heures vendues sont justes.\n\npause: La pause de midi se retire des heures vendues.\n- PAU-1 : La pause de midi ne compte pas dans les heures vendues.\n\nsamedi: Le samedi vend quatre heures.\n- SAM-1 : Le samedi matin vend 4 h.\n",
+  );
+  assert.match(commit, /^new files: git add -- heures\.test\.mjs samedi\.test\.mjs$/m);
+  assert.match(commit, /^git commit -F \S+ -- heures\.mjs heures\.test\.mjs samedi\.mjs samedi\.test\.mjs$/m);
+  assert.match(griefs(chemins).join("\n"), /^pause · closed, its commit not seen in git: run the commit --commit printed\nsamedi · closed, its commit not seen in git: run the commit --commit printed$/m);
+  jouerLeCommit(racine, commit);
+  assert.equal(reussi(etat(racine, tasklist)).stdout, "LIVRABLE\n");
+});
+
+test("un lot commité se suit avec son SHA, même quand le lot suivant retouche ses fichiers", () => {
+  const chemins = enGit(deuxLots());
+  const { racine, tasklist } = chemins;
+  avec(tasklist, (_lot, liste) => {
+    liste.lots[1].fichiers.push("heures.mjs");
+  });
+  livrerLeLot(chemins, "heures.mjs", CODE);
+  jouerLeCommit(racine, reussi(etat(racine, tasklist, "--commit")).stdout);
+  const sha = spawnSync("git", ["-C", racine, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout.trim();
+  reussi(etat(racine, tasklist, "--gel"));
+  writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 8;\nexport const marge = 0;\n");
+  assert.match(reussi(etat(racine, tasklist, "--prochaine")).stdout, new RegExp(`^✓ pause · committed ${sha}$`, "m"));
+  assert.doesNotMatch(griefs(chemins).join("\n"), /^pause ·/m);
 });
 
 test("un chemin de fichiers absent au gel puis devenu dossier se juge comme absent, sans planter", () => {
@@ -356,7 +498,7 @@ test("un chemin de fichiers absent au gel puis devenu dossier se juge comme abse
   writeFileSync(join(racine, "heures.mjs"), CODE);
   reussi(etat(racine, tasklist, "--vert"));
   reussi(etat(racine, tasklist, "--breaker", "CLEAR"));
-  assert.equal(reussi(etat(racine, tasklist)).stdout, "LIVRABLE\n");
+  assert.deepEqual(griefs({ racine, tasklist }), PRET);
 });
 
 test("le code qui bouge après le vert ou le CLEAR rend le lot non livrable jusqu'au --vert et au breaker sur le delta", () => {
@@ -407,38 +549,62 @@ test("chaque cas porte des exemples et des contre-exemples écrits entrée → s
   assert.doesNotMatch(griefs({ racine, tasklist }).join("\n"), /counterexample/);
 });
 
-test("un lot sans objectif, sans critère de fin ou sans cas n'est pas livrable", () => {
+test("une task list sans objectif, sans critère de fin ou sans lot, un lot sans objectif ou sans cas, ne sont pas livrables", () => {
   const { racine, tasklist } = vertEtClear();
-  avec(tasklist, (lot) => {
-    lot.objectif = " ";
-    delete lot.fini_quand;
+  avec(tasklist, (lot, liste) => {
+    liste.objectif = " ";
+    delete liste.fini_quand;
+    lot.objectif = "";
   });
   const manque = griefs({ racine, tasklist }).join("\n");
-  assert.match(manque, /no objectif: the goal in one sentence/);
-  assert.match(manque, /no fini_quand: the end criterion/);
+  assert.match(manque, /^no objectif: the goal in one sentence$/m);
+  assert.match(manque, /^no fini_quand: the end criterion$/m);
+  assert.match(manque, /^pause · no objectif: what the lot delivers, the header of its commit$/m);
   avec(tasklist, (lot) => {
     lot.cas = [];
   });
-  assert.match(griefs({ racine, tasklist }).join("\n"), /no case/);
+  assert.match(griefs({ racine, tasklist }).join("\n"), /^pause · no case$/m);
+  avec(tasklist, (_lot, liste) => {
+    liste.lots = [];
+  });
+  assert.match(griefs({ racine, tasklist }).join("\n"), /^no lot$/m);
 });
 
-test("une task list d'avant les cas se refuse en nommant la réécriture", () => {
+test("les noms de lots et les ids de cas sont uniques sur toute la task list", () => {
+  const { racine, tasklist } = deuxLots();
+  avec(tasklist, (_lot, liste) => {
+    liste.lots[1].lot = "pause";
+    liste.lots[1].cas[0].id = "PAU-1";
+  });
+  const manque = griefs({ racine, tasklist }).join("\n");
+  assert.match(manque, /^two lots are named pause: a lot's name scopes its commit$/m);
+  assert.match(manque, /^two cases are named PAU-1: an id names one case$/m);
+});
+
+test("une task list d'avant les lots se refuse en nommant la réécriture", () => {
   const { racine, tasklist } = chantier();
+  const REECRITURE = ["a task list from before counterproof 4.8 (a single batch): rewrite it as lots of cases, as boucle.md shows"];
   writeFileSync(tasklist, JSON.stringify({ lot: "pause", mode: "bug", steps: [{ id: "S1" }] }));
-  assert.deepEqual(griefs({ racine, tasklist }), ["a task list from before counterproof 4.7 (steps): rewrite it as cases, as boucle.md shows"]);
+  assert.deepEqual(griefs({ racine, tasklist }), REECRITURE);
+  writeFileSync(tasklist, JSON.stringify({ lot: "pause", mode: "bug", objectif: "o", fini_quand: "f", cas: [unCas()] }));
+  assert.deepEqual(griefs({ racine, tasklist }), REECRITURE);
+  for (const option of [[], ["--prochaine"], ["--gel"], ["--commit"]]) {
+    const refus = etat(racine, tasklist, ...option);
+    assert.deepEqual({ code: refus.status, sortie: refus.stdout }, { code: 1, sortie: `${REECRITURE[0]}\n` }, option.join(" "));
+  }
 });
 
 for (const mode of ["feature", "bug"]) {
-  test(`un lot ${mode} exige un cadrage validé par l'humain et critiqué CLEAR avant tout`, () => {
+  test(`un lot ${mode} exige un cadrage de la task list validé par l'humain et critiqué CLEAR avant tout`, () => {
     const { racine, tasklist } = vertEtClear({ mode });
-    avec(tasklist, (lot) => {
-      lot.cadrage = { valide: null, critique: null };
+    avec(tasklist, (_lot, liste) => {
+      liste.cadrage = { valide: null, critique: null };
     });
     const manque = griefs({ racine, tasklist }).join("\n");
     assert.match(manque, /contract not validated by the human/);
     assert.match(manque, /contract not criticised/);
-    avec(tasklist, (lot) => {
-      lot.cadrage = null;
+    avec(tasklist, (_lot, liste) => {
+      liste.cadrage = null;
     });
     assert.match(griefs({ racine, tasklist }).join("\n"), /contract not validated by the human/);
   });
@@ -448,15 +614,15 @@ test("un COUNTEREXAMPLE du cadrage au plafond se ferme par l'arbitrage cité de 
   const { racine, tasklist } = vertEtClear();
   const arbitrage = "Tim, 2026-12-15 : « on garde 09h refusé »";
   for (const critique of [{ arbitrage }, { status: "BLOCK", passes: 2, arbitrage }, { status: "COUNTEREXAMPLE", passes: 1, arbitrage }, { status: "COUNTEREXAMPLE", passes: 2, arbitrage: "  " }]) {
-    avec(tasklist, (lot) => {
-      lot.cadrage.critique = critique;
+    avec(tasklist, (_lot, liste) => {
+      liste.cadrage.critique = critique;
     });
     assert.match(griefs({ racine, tasklist }).join("\n"), /contract not criticised/, JSON.stringify(critique));
   }
-  avec(tasklist, (lot) => {
-    lot.cadrage.critique = { status: "COUNTEREXAMPLE", passes: 2, arbitrage };
+  avec(tasklist, (_lot, liste) => {
+    liste.cadrage.critique = { status: "COUNTEREXAMPLE", passes: 2, arbitrage };
   });
-  assert.deepEqual(griefs({ racine, tasklist }), []);
+  assert.deepEqual(griefs({ racine, tasklist }), PRET);
 });
 
 test("un refactor fige l'existant sans barrière de cadrage", () => {
@@ -465,10 +631,10 @@ test("un refactor fige l'existant sans barrière de cadrage", () => {
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 4 + 4;\n");
   reussi(etat(racine, tasklist, "--vert"));
   reussi(etat(racine, tasklist, "--breaker", "CLEAR"));
-  avec(tasklist, (lot) => {
-    lot.cadrage = null;
+  avec(tasklist, (_lot, liste) => {
+    liste.cadrage = null;
   });
-  assert.deepEqual(griefs({ racine, tasklist }), []);
+  assert.deepEqual(griefs({ racine, tasklist }), PRET);
 });
 
 test("sans audit mesuré, pas de LIVRÉ, et un audit nul se juge sans planter", () => {
@@ -516,7 +682,7 @@ test("une fonction exportée que le lot fait naître exige une spec qui l'appell
   });
   reussi(etat(racine, tasklist, "--vert"));
   reussi(etat(racine, tasklist, "--breaker", "CLEAR"));
-  assert.deepEqual(griefs({ racine, tasklist }), []);
+  assert.deepEqual(griefs({ racine, tasklist }), PRET);
 });
 
 test("--prochaine rend la phase et le cas en cours, sans les preuves du juge", () => {
@@ -529,11 +695,11 @@ test("--prochaine rend la phase et le cas en cours, sans les preuves du juge", (
   assert.doesNotMatch(rouge, /sha_test|avant|gel"/);
   writeFileSync(join(racine, "heures.mjs"), CODE);
   reussi(etat(racine, tasklist, "--vert"));
-  assert.equal(reussi(etat(racine, tasklist, "--prochaine")).stdout, "pause · final pass: audit, breaker, then the commit\n");
-  avec(tasklist, (lot) => {
-    lot.cadrage.valide = null;
+  assert.equal(reussi(etat(racine, tasklist, "--prochaine")).stdout, "pause · final pass: audit, breaker, then --commit\n→ pause · 1/1 cases green\n");
+  avec(tasklist, (_lot, liste) => {
+    liste.cadrage.valide = null;
   });
-  assert.match(reussi(etat(racine, tasklist, "--prochaine")).stdout, /^pause · scoping: contract not validated by the human/);
+  assert.match(reussi(etat(racine, tasklist, "--prochaine")).stdout, /^scoping: contract not validated by the human/);
 });
 
 const depotGit = () => {
@@ -587,16 +753,16 @@ test("le message replie chaque règle à cent caractères", () => {
 
 test("le juge se joue dans le dépôt que nomme la task list, même lancé depuis son dossier parent", () => {
   const { racine, tasklist } = vertEtClear({}, depotGit());
-  avec(tasklist, (lot) => {
-    lot.depot = basename(racine);
+  avec(tasklist, (_lot, liste) => {
+    liste.depot = basename(racine);
   });
-  assert.equal(etat(dirname(racine), tasklist).stdout, "LIVRABLE\n");
+  assert.equal(etat(dirname(racine), tasklist).stdout, `${PRET[0]}\n`);
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 9;\n");
   assert.match(etat(dirname(racine), tasklist).stdout, /the batch moved since the breaker's judgement/);
 });
 
 test("le juge tient sans git", () => {
-  const { racine, tasklist } = vertEtClear();
+  const { racine, tasklist } = clos(vertEtClear());
   const sansGit = spawnSync(process.execPath, [SCRIPT, tasklist], { cwd: racine, encoding: "utf8", env: { PATH: "" } });
   assert.equal(sansGit.stdout, "LIVRABLE\n", sansGit.stderr);
 });
