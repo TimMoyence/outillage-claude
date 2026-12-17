@@ -31,7 +31,7 @@ Five fields, each a measurement and not an impression:
 
 ## 4. Close the lot, commit, next lot
 
-`ETAT` says `<lot> · ready: --commit closes it, then the commit`; otherwise it names each gap of the open lot. Any production or test edit changes the fingerprint: `--vert`, then the breaker on the delta.
+`ETAT` says `<lot> · ready: run --commit, which closes it and prints its commit`; otherwise it names each gap of the open lot. Any production or test edit changes the fingerprint: `--vert`, then the breaker on the delta.
 
 `ETAT --commit` closes the lot, which opens the next one, writes the message — `<type>(<lot>): <objective>`, then one line per case — and prints the command. Complete the message where the repository's commit rules ask for more (body, scope, ticket), in readable words for a human; name in it the neighbour's changes the judge reports as carried. Then the commit, under the pre-commit hook: `git add -- <new files>` if any, `git commit -F <message> -- <paths>`. A hook refusal names the form that passes: take it, never bypass it. A commit that cannot go out now (a neighbour's red at the pre-commit) does not stop the work: the next lot opens, and the next `--commit` writes one message for every closed lot git has not seen committed — `<type>: <task list objective>`, then each lot with its cases — over the union of their paths.
 

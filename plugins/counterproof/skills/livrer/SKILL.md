@@ -24,7 +24,7 @@ The task list is the contract, readable by a human: an objective, an end criteri
 
 | Command | Effect |
 |---|---|
-| `ETAT <task list>` | judges the task list: `LIVRABLE` once every lot is closed and committed, or what is missing, lot by lot |
+| `ETAT <task list>` | judges the task list: `LIVRABLE` once every lot is closed (and, where git runs, its commit seen), or what is missing, lot by lot |
 | `ETAT <task list> --gel [ids]` | before any code, plays each case's command (`cmd` with `{test}` replaced by the case's test file, or the case's own `cmd`) and freezes it only on the expected result: an assertion red (green in `refactor`); without ids, every case of the open lot not yet frozen |
 | `ETAT <task list> --vert [ids]` | after the code, replays each frozen case: green only if neither its test nor its command moved since the freeze |
 | `ETAT <task list> --regel <id>` | a test touched after its freeze (lint, type, a neighbour, a wrong expected value): replays it on the production as it was before the code, puts the code back, refreezes only on the expected result |
@@ -40,7 +40,7 @@ Each phase is read in full when entering it:
 2. **MAP, WRITE THE CASES, LOOP** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/boucle.md`. One task list per session, the whole request in it; per lot, every test written and frozen red first, then the smallest code for all of them, then `--vert`, with no breaker in between. Production code is never removed to see a red again.
 3. **FINAL PASS, AUDIT, BREAKER** — `${CLAUDE_PLUGIN_ROOT}/skills/livrer/references/passe-finale.md`. Per lot: audit measured in its `audit`, one capped breaker pass on its delta.
 4. **COMMIT, NEXT LOT** — `ETAT --commit` closes the lot and writes the message, which you complete in the repository's words when the repository's commit rules ask for more; the commit goes out under the pre-commit hook, the lot's targeted tests already green; if it cannot go out, the next `--commit` carries it. Back to 2 with the next lot.
-5. **PUSH, DELIVERED** — `ETAT` returns `LIVRABLE` once every lot is closed and committed. When the session has no open task list left, its branch is pushed in the background, the pre-push hook plays the full suite once, and the PR is opened. Then the report. The end-of-turn guard replays the judge on the task list the session wrote or passed to `ETAT`, refuses a `Delivered` it does not carry, and deletes the task list and its judge's folder on an accepted `Delivered`.
+5. **PUSH, DELIVERED** — `ETAT` returns `LIVRABLE` once every lot is closed by `--commit`, and, where git runs, its commit seen; where git does not run, the judge asks no commit and the report gives the local state. When the session has no open task list left, its branch is pushed in the background, the pre-push hook plays the full suite once, and the PR is opened. Then the report. The end-of-turn guard replays the judge on the task list the session wrote or passed to `ETAT`, refuses a `Delivered` it does not carry, and deletes the task list and its judge's folder on an accepted `Delivered`.
 
 After a compaction or a resumption, the session context lists the repository's open task lists with their phase and current case: re-read that phase's reference and `ETAT <task list> --prochaine` before acting.
 

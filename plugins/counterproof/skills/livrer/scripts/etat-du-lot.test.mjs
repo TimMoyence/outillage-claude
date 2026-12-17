@@ -103,7 +103,7 @@ const vertEtClear = (options, chemins = chantier(options)) => {
   return chemins;
 };
 const griefs = ({ racine, tasklist }) => griefsDuLivrable(tasklistDe(tasklist), racine, tasklist);
-const PRET = ["pause · ready: --commit closes it, then the commit"];
+const PRET = ["pause · ready: run --commit, which closes it and prints its commit"];
 const clos = (chemins) => {
   reussi(etat(chemins.racine, chemins.tasklist, "--commit"));
   return chemins;

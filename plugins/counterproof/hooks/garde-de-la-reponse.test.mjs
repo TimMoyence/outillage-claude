@@ -449,7 +449,7 @@ test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un L
   assert.doesNotMatch(refus.stderr, /the audit of the code this turn wrote/);
   juge(racine, tasklist, "--vert");
   juge(racine, tasklist, "--breaker", "CLEAR");
-  assert.match(fin().stderr, /a · ready: --commit closes it, then the commit/);
+  assert.match(fin().stderr, /a · ready: run --commit, which closes it and prints its commit/);
   commiter(racine, tasklist);
   assert.equal(fin().status, 0);
 });

@@ -228,7 +228,7 @@ export const griefsDuLivrable = (liste, racine, tasklist) => {
         return suivi.git !== null && !commitDe(lot, vuDu(etat, lot), suivi.git) ? [`${lot.lot} · closed, its commit not seen in git: run the commit --commit printed`] : [];
       if (lot !== suivi.courant) return [`${lot.lot} · to come after ${suivi.courant.lot}: ${pluriel((lot.cas ?? []).length, "case")}`];
       const griefs = griefsDuLot(liste, lot, racine, tasklist, vuDu(etat, lot));
-      return griefs.length > 0 ? griefs : [`${lot.lot} · ready: --commit closes it, then the commit`];
+      return griefs.length > 0 ? griefs : [`${lot.lot} · ready: run --commit, which closes it and prints its commit`];
     }),
   ];
 };
