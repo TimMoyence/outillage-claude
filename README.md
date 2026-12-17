@@ -48,7 +48,7 @@ request ──► livrer: brainstorm, contract validated by the human
            final pass: duplication by shape, twins, families, code without a reader
               │
               ▼
-           final breaker on the diff ─► judge prints LIVRABLE ─► one commit per task list
+           breaker on the lot's diff ─► --commit closes the lot ─► one commit per lot, next lot
               │
               ▼
            no task list left open ─► push of the working branch, the pre-push plays the full suite ─► PR
@@ -61,8 +61,8 @@ The task list stays readable: the judge keeps its fingerprints and logs apart, i
 | Piece | Role |
 |---|---|
 | skill `init` | Detects the stack, proves the commands, writes the versioned profile, offers GitNexus. |
-| skill `livrer` | The only path for writing product code: contract written as cases, every test red at its freeze, smallest code, breaker, measured audit, one commit per task list, push of the working branch, short report. |
-| skill `cartographier` | A JSON map of every end-to-end journey, role × screen × move, allowed or refused. Breakers look for the forgotten cases, `couverture.mjs` judges coverage, and each gap becomes a `livrer` batch. |
+| skill `livrer` | The only path for writing product code: the whole request in one task list of lots in steps, every test red at its freeze, smallest code, breaker, measured audit, one commit per lot, push of the working branch, short report. |
+| skill `cartographier` | A JSON map of every end-to-end journey, role × screen × move, allowed or refused. Breakers look for the forgotten cases, `couverture.mjs` judges coverage, and the gaps become one `livrer` task list, one lot per journey. |
 | skill `publier` | Revalidates the diff, commits by batch, pushes the working branch and opens the PR, a protected branch only on order, inventories 100 % of what ships, writes the release e-mail for the reader named in `.claude/publier.md`. |
 | skill `ranger` | Moves files of a TypeScript or Angular repository and rewrites every path that designates them. |
 | skill `memoire` | Convention and checker for Claude Code's memory notebooks: a global notebook read by every project (`~/.claude/memory/`) and one per project, one place per fact, stale skill names refused. `retours.mjs` lists the human's corrections, the guard refusals and the GitNexus graph against `git grep` word searches since the last transcript review. |

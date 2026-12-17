@@ -34,25 +34,35 @@ const depotLivre = () => {
     join(racine, "a.test.mjs"),
     'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { a } from "./a.mjs";\ntest("a", () => assert.equal(a, 1));\n',
   );
-  const lot = {
-    lot: "a",
-    mode: "bug",
+  const liste = {
     objectif: "a vaut 1.",
     fini_quand: "S1 est vert.",
     cadrage: { valide: "Tim : « ok »", critique: { status: "CLEAR" } },
     cmd: "node --test {test}",
-    fichiers: ["a.mjs"],
-    cas: [{ id: "S1", regle: "a vaut 1.", exemples: ["a → 1"], contre_exemples: ["a → jamais 0"], test: "a.test.mjs :: a", etat: "todo" }],
-    audit: { shortstat: "1 file", duplications: "0", jumelles: "aucune", familles: "aucune autre occurrence", orphelins: "SANS_LECTEUR=0" },
+    lots: [
+      {
+        lot: "a",
+        mode: "bug",
+        objectif: "a vaut 1.",
+        fichiers: ["a.mjs"],
+        cas: [{ id: "S1", regle: "a vaut 1.", exemples: ["a → 1"], contre_exemples: ["a → jamais 0"], test: "a.test.mjs :: a", etat: "todo" }],
+        audit: { shortstat: "1 file", duplications: "0", jumelles: "aucune", familles: "aucune autre occurrence", orphelins: "SANS_LECTEUR=0" },
+      },
+    ],
   };
   const tasklist = join(racine, "..", `${racine.split("/").pop()}-a.tasklist.json`);
-  writeFileSync(tasklist, JSON.stringify(lot));
+  writeFileSync(tasklist, JSON.stringify(liste));
   juge(racine, tasklist, "--gel");
   reverdir(racine, tasklist);
   juge(racine, tasklist, "--breaker", "CLEAR");
+  commiter(racine, tasklist);
   const transcription = join(racine, "session.jsonl");
   transcrire(transcription, [], tasklist);
-  return { racine, tasklist, lot: JSON.parse(readFileSync(tasklist, "utf8")), transcription };
+  return { racine, tasklist, liste: JSON.parse(readFileSync(tasklist, "utf8")), transcription };
+};
+const commiter = (racine, tasklist) => {
+  juge(racine, tasklist, "--commit");
+  for (const args of [["add", "a.mjs", "a.test.mjs"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-F", `${tasklist}.juge/message.txt`]]) spawnSync("git", ["-C", racine, ...args]);
 };
 const RAPPORT_LIVRE = "## Livré — Pointage Tech : la frise garde la durée d'un bloc déplacé\n\n- **Glisser** — le bloc garde sa durée. `src/frise.js:12` · `frise.test.js` rouge avant, vert après";
 
@@ -262,8 +272,7 @@ test("les memes formes se refusent en anglais, et un rapport anglais mesure pass
   ]);
 });
 
-const depotDuTour = (base, tour) => {
-  const racine = realpathSync(mkdtempSync(join(tmpdir(), "audit-")));
+const depotEcrit = (racine, base, tour) => {
   const ecrire = (fichiers) =>
     Object.entries(fichiers).forEach(([chemin, contenu]) => {
       mkdirSync(dirname(join(racine, chemin)), { recursive: true });
@@ -274,8 +283,13 @@ const depotDuTour = (base, tour) => {
   spawnSync("git", ["-C", racine, "add", "-A"]);
   spawnSync("git", ["-C", racine, "-c", "user.name=t", "-c", "user.email=t@exemple.invalid", "commit", "-q", "-m", "base"]);
   ecrire(tour);
+  return Object.keys(tour).map((chemin) => join(racine, chemin));
+};
+
+const depotDuTour = (base, tour) => {
+  const racine = realpathSync(mkdtempSync(join(tmpdir(), "audit-")));
   const transcription = join(tmpdir(), `audit-${randomUUID()}.jsonl`);
-  transcrire(transcription, Object.keys(tour).map((chemin) => join(racine, chemin)));
+  transcrire(transcription, depotEcrit(racine, base, tour));
   return (message, entree = {}) =>
     finDeTour({ session_id: `test-${randomUUID()}`, cwd: racine, transcript_path: transcription, last_assistant_message: message, ...entree }, { CLAUDE_PROJECT_DIR: racine });
 };
@@ -299,6 +313,22 @@ test("un dépôt qui expose dup:ast le joue sur le diff, et refuse sur la recopi
   assert.equal(refus.status, 2, refus.stderr);
   assert.match(refus.stderr, /pnpm -s dup:ast --diff/);
   assert.match(refus.stderr, /recopie : src\/a\.ts ~ src\/b\.ts/);
+});
+
+test("un tour qui écrit dans deux dépôts d'un même dossier audite chacun chez lui, quel que soit le dépôt d'où la session parle", () => {
+  const dossier = realpathSync(mkdtempSync(join(tmpdir(), "audit-")));
+  const [app, api] = ["app", "api"].map((nom) => join(dossier, nom));
+  const ecrits = [
+    ...depotEcrit(app, { "src/main.ts": "console.log(1);\n" }, TAUX),
+    ...depotEcrit(api, { "src/main.ts": "console.log(1);\n" }, { "src/marge.ts": "export const margeBrute = (ca: number) => ca;\n" }),
+  ];
+  const transcription = join(tmpdir(), `audit-${randomUUID()}.jsonl`);
+  transcrire(transcription, ecrits);
+  const fin = finDeTour({ session_id: `test-${randomUUID()}`, cwd: app, transcript_path: transcription, last_assistant_message: "Taux ajouté : 3 tests passent." }, { CLAUDE_PROJECT_DIR: dossier });
+  assert.equal(fin.status, 2, fin.stderr);
+  assert.doesNotMatch(fin.stderr, /outside repository/);
+  assert.match(fin.stderr, /tauxDeMarge {2}src\/taux\.ts:1 {2}no reader/);
+  assert.match(fin.stderr, /margeBrute {2}src\/marge\.ts:1 {2}no reader/);
 });
 
 test("ni une lecture ni une écriture hors code ne lancent l'audit", () => {
@@ -379,16 +409,26 @@ test("le verdict est le titre du rapport, jamais une mention en cours de phrase"
 });
 
 test("un LIVRÉ ne croit pas l'état que la task list affiche, seulement ce que le juge a vu", () => {
-  const { racine, tasklist, lot, transcription } = depotLivre();
+  const { racine, tasklist, liste, transcription } = depotLivre();
   const recopiee = tasklist.replace(/-a\.tasklist\.json$/, "-b.tasklist.json");
-  writeFileSync(recopiee, JSON.stringify({ ...lot, lot: "b" }));
+  writeFileSync(recopiee, JSON.stringify({ ...liste, lots: [{ ...liste.lots[0], lot: "b" }] }));
   transcrire(transcription, [], recopiee);
   assert.match(refusDuLivre(RAPPORT_LIVRE, racine, transcription) ?? "", /b · S1 not frozen: --gel/);
 });
 
+test("un LIVRÉ attend chaque lot de la task list, et que git ait vu le commit de chacun", () => {
+  const { racine, tasklist, liste, transcription } = depotLivre();
+  spawnSync("git", ["-C", racine, "rm", "-q", "--cached", "a.mjs"]);
+  assert.match(refusDuLivre(RAPPORT_LIVRE, racine, transcription) ?? "", /a · closed, its commit not seen in git: run the commit --commit printed/);
+  spawnSync("git", ["-C", racine, "add", "a.mjs"]);
+  assert.equal(refusDuLivre(RAPPORT_LIVRE, racine, transcription), null);
+  writeFileSync(tasklist, JSON.stringify({ ...liste, lots: [...liste.lots, { ...liste.lots[0], lot: "b", cas: [{ ...liste.lots[0].cas[0], id: "B1" }] }] }));
+  assert.match(refusDuLivre(RAPPORT_LIVRE, racine, transcription) ?? "", /b · B1 not frozen: --gel/);
+});
+
 test("un LIVRÉ se juge dans le dépôt que nomme sa task list, même quand la session parle depuis son dossier parent", () => {
-  const { racine, tasklist, lot, transcription } = depotLivre();
-  writeFileSync(tasklist, JSON.stringify({ ...lot, depot: basename(racine) }));
+  const { racine, tasklist, liste, transcription } = depotLivre();
+  writeFileSync(tasklist, JSON.stringify({ ...liste, depot: basename(racine) }));
   assert.equal(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription), null);
   writeFileSync(join(racine, "a.mjs"), "export const a = 2;\n");
   assert.match(refusDuLivre(RAPPORT_LIVRE, dirname(racine), transcription) ?? "", /the batch moved since the breaker's judgement/);
@@ -409,6 +449,8 @@ test("le hook refuse un LIVRÉ non livrable, et ne rappelle pas l'audit sur un L
   assert.doesNotMatch(refus.stderr, /the audit of the code this turn wrote/);
   juge(racine, tasklist, "--vert");
   juge(racine, tasklist, "--breaker", "CLEAR");
+  assert.match(fin().stderr, /a · ready: run --commit, which closes it and prints its commit/);
+  commiter(racine, tasklist);
   assert.equal(fin().status, 0);
 });
 

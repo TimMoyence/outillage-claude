@@ -1,6 +1,6 @@
 # Final pass, audit, breaker, commit
 
-When `ETAT --vert` has seen every case green, and not before. `ETAT` is the command `SKILL.md` names. This pass holds the batch's audit: under livrer, the end-of-turn guard does not remind it. The base the audit measures from is the commit the judge printed at the first freeze (`base <sha>`), kept in `<task list>.juge/etat.json`.
+Once per lot, when `ETAT --vert` has seen every case of the open lot green, and not before. `ETAT` is the command `SKILL.md` names; "the batch" below is the open lot. This pass holds its audit: under livrer, the end-of-turn guard does not remind it. The base the audit measures from is the commit the judge printed at the lot's first freeze (`base <sha>`), kept in `<task list>.juge/etat.json`.
 
 ## 1. Targeted tests and completeness
 
@@ -29,10 +29,10 @@ Five fields, each a measurement and not an impression:
 3. **Cap**: at the third pass in `COUNTEREXAMPLE`, there is no fourth blind pass. The class of remaining counterexamples goes to the human through `AskUserQuestion` (contract too broad, unsettled product rule, or cases to rework), and the answer decides what follows. What it changes becomes cases, then a pass on the delta; if it accepts the state as is, `ETAT --breaker ARBITRAGE "<human, date: «their answer»>"`.
 4. `CLEAR`: `ETAT --breaker CLEAR`, on the state the breaker judged. A `CLEAR` is never recorded without the breaker.
 
-## 4. Deliverable and commit
+## 4. Close the lot, commit, next lot
 
-`ETAT` returns `LIVRABLE` (exit 0); otherwise it names each gap, which is handled before the report. Any production or test edit changes the fingerprint: `--vert`, then the breaker on the delta, before `Delivered`.
+`ETAT` says `<lot> · ready: run --commit, which closes it and prints its commit`; otherwise it names each gap of the open lot. Any production or test edit changes the fingerprint: `--vert`, then the breaker on the delta.
 
-`ETAT --commit` writes the message — `<type>(<lot>): <objective>`, then one line per case — and prints the command. Complete the message where the repository's commit rules ask for more (body, scope, ticket), in readable words for a human; name in it the neighbour's changes the judge reports as carried. Then the commit, under the pre-commit hook: `git add -- <new files>` if any, `git commit -F <message> -- <paths>`. A hook refusal names the form that passes: take it, never bypass it.
+`ETAT --commit` closes the lot, which opens the next one, writes the message — `<type>(<lot>): <objective>`, then one line per case — and prints the command. Complete the message where the repository's commit rules ask for more (body, scope, ticket), in readable words for a human; name in it the neighbour's changes the judge reports as carried. Then the commit, under the pre-commit hook: `git add -- <new files>` if any, `git commit -F <message> -- <paths>`. A hook refusal names the form that passes: take it, never bypass it. A commit that cannot go out now (a neighbour's red at the pre-commit) does not stop the work: the next lot opens, and the next `--commit` writes one message for every closed lot git has not seen committed — `<type>: <task list objective>`, then each lot with its cases — over the union of their paths.
 
-When the session has no open task list left, push the branch in the background: the pre-push hook plays the full suite once; without one, chain the suite in front of the push. A protected branch waits for the human's order. Then `gh pr create`. A red is attributed by its cause before anything else (`SKILL.md`, shell moves).
+`ETAT` returns `LIVRABLE` only when every lot is closed and, in a git repository, each one's commit is seen. When the session has no open task list left, push the branch in the background: the pre-push hook plays the full suite once; without one, chain the suite in front of the push. A protected branch waits for the human's order. Then `gh pr create`. A red is attributed by its cause before anything else (`SKILL.md`, shell moves).

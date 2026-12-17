@@ -26,22 +26,20 @@ const depot = () => {
   return { parent, racine };
 };
 
-const tasklist = (parent, slug, lot, vus) => {
+const tasklist = (parent, slug, liste, vus) => {
   const chemin = join(parent, `compta-${slug}.tasklist.json`);
-  writeFileSync(chemin, JSON.stringify(lot));
+  writeFileSync(chemin, JSON.stringify(liste));
   if (vus) {
     mkdirSync(`${chemin}.juge`);
-    writeFileSync(join(`${chemin}.juge`, "etat.json"), JSON.stringify({ cas: vus }));
+    writeFileSync(join(`${chemin}.juge`, "etat.json"), JSON.stringify({ lots: { [liste.lots[0].lot]: { cas: vus } } }));
   }
 };
 const unCas = (id, regle, autres = {}) => ({ id, regle, exemples: ["9 h–12 h → 3 h"], contre_exemples: ["9 h–12 h → jamais 4 h"], test: `test/${id}.test.mjs :: ${id}`, ...autres });
 const unLot = (lot, mode, cas, autres = {}) => ({
-  lot,
-  mode,
   objectif: "La pause se retire.",
   fini_quand: "Chaque cas est vert.",
   cadrage: { valide: "Tim : « ok »", critique: { status: "CLEAR" } },
-  cas,
+  lots: [{ lot, mode, objectif: "La pause se retire.", cas }],
   ...autres,
 });
 const GELE = { gel: { exit: 1, cause: "assertion" } };
@@ -62,11 +60,11 @@ test("chaque task list du depot se reinjecte avec sa phase et sa prochaine step"
   tasklist(parent, "neuf", unLot("neuf", "bug", [unCas("NEU-1", "un cas neuf se gèle d'abord")]));
   writeFileSync(join(parent, "autre-depot-x.tasklist.json"), JSON.stringify(unLot("x", "bug", [])));
   const contexte = contexteDeReprise(racine, "compta");
-  assert.match(contexte, /compta-pause\.tasklist\.json · lot pause \(bug\) · loop · code until PAU-2 is green: un refus nomme sa cause/);
-  assert.match(contexte, /compta-neuf\.tasklist\.json · lot neuf \(bug\) · loop · write then freeze NEU-1: un cas neuf se gèle d'abord/);
-  assert.match(contexte, /compta-export\.tasklist\.json · lot export \(feature\) · scoping: contract not validated by the human/);
-  assert.match(contexte, /compta-panne\.tasklist\.json · lot panne \(bug\) · scoping: contract not criticised CLEAR/);
-  assert.match(contexte, /compta-fini\.tasklist\.json · lot fini \(refactor\) · final pass/);
+  assert.match(contexte, /compta-pause\.tasklist\.json · pause · loop · code until PAU-2 is green: un refus nomme sa cause/);
+  assert.match(contexte, /compta-neuf\.tasklist\.json · neuf · loop · write then freeze NEU-1: un cas neuf se gèle d'abord/);
+  assert.match(contexte, /compta-export\.tasklist\.json · scoping: contract not validated by the human/);
+  assert.match(contexte, /compta-panne\.tasklist\.json · scoping: contract not criticised CLEAR/);
+  assert.match(contexte, /compta-fini\.tasklist\.json · fini · final pass/);
   assert.match(contexte, /an answer about one of them names it by its path/);
   assert.doesNotMatch(contexte, /autre-depot/);
 });
@@ -77,7 +75,7 @@ test("les task lists d'un depot voisin au nom plus long ne se melangent pas", ()
   tasklist(parent, "pause", unLot("pause", "bug", [unCas("PAU-1", "m")]));
   writeFileSync(join(parent, "compta-admin-export.tasklist.json"), JSON.stringify(unLot("export", "bug", [])));
   const contexte = contexteDeReprise(racine, "compta", "Tim");
-  assert.match(contexte, /lot pause/);
+  assert.match(contexte, /compta-pause\.tasklist\.json · pause ·/);
   assert.doesNotMatch(contexte, /compta-admin-export/);
 });
 
@@ -87,8 +85,8 @@ test("le champ depot de la task list tranche quand le nom de fichier est ambigu"
   writeFileSync(join(parent, "compta-v2-export.tasklist.json"), JSON.stringify(unLot("v2-export", "bug", [], { depot: "compta" })));
   writeFileSync(join(parent, "compta-v2-import.tasklist.json"), JSON.stringify(unLot("import", "bug", [], { depot: "compta-v2" })));
   const contexte = contexteDeReprise(racine, "compta", "Tim");
-  assert.match(contexte, /lot v2-export/);
-  assert.doesNotMatch(contexte, /lot import/);
+  assert.match(contexte, /compta-v2-export\.tasklist\.json ·/);
+  assert.doesNotMatch(contexte, /compta-v2-import/);
 });
 
 test("le dossier de task lists que nomme .claude/livrer.md se lit aussi", () => {
@@ -97,7 +95,7 @@ test("le dossier de task lists que nomme .claude/livrer.md se lit aussi", () => 
   mkdirSync(join(racine, ".lots"));
   writeFileSync(join(racine, ".claude", "livrer.md"), "# livrer\n\n- Task list : dans `./.lots/` à la racine du dépôt.\n- Commande ciblée : `node --test <fichier>`.\n");
   writeFileSync(join(racine, ".lots", "pause.tasklist.json"), JSON.stringify(unLot("pause", "refactor", [unCas("PAU-1", "m")])));
-  assert.match(contexteDeReprise(racine, "compta", "Tim"), /\.lots\/pause\.tasklist\.json · lot pause \(refactor\) · loop · write then freeze PAU-1: m/);
+  assert.match(contexteDeReprise(racine, "compta", "Tim"), /\.lots\/pause\.tasklist\.json · pause · loop · write then freeze PAU-1: m/);
 });
 
 test("le hook cree les reglages a la premiere conversation et reinjecte par additionalContext", () => {

@@ -53,7 +53,7 @@ risques  : the risks of each case
 diff     : the path of the batch's diff (in the scratchpad)
 ```
 
-The whole task list was coded before you, with no breaker between its cases: you are the only attack on the code. Start with the cases that carry a risk: `MONEY` opens on priority 2 (zero, negative, rounding, bound, a sum that does not cross-check), `SECURITY` and `TENANT` on priority 5.
+The whole lot was coded before you, with no breaker between its cases: you are the only attack on the code. Start with the cases that carry a risk: `MONEY` opens on priority 2 (zero, negative, rounding, bound, a sum that does not cross-check), `SECURITY` and `TENANT` on priority 5.
 
 You read these files and their diff. Outside the list, you only read what a `git grep -n -w` or an `impact` designates as a caller of a modified symbol, and the occurrences of a counterexample's class (absorption chain, point 3): they become `occurrences` by `file:line`, never a widening of the contract. If that is not enough to judge, it is a `BLOCK`.
 

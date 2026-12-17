@@ -1,6 +1,6 @@
 ---
 name: cartographier
-description: Map every journey of the application end to end, role by role, screen by screen, move by move, until 100 % of the cases are covered by a real test. Use for "map the cases", "is the whole user journey sound", "list the e2e cases", "which buttons are not tested", "unvalidated paths". Reads the product code without writing it, writes the JSON case map outside the repository, has background breakers look for the cases it forgets, judges the coverage, then cuts each gap into livrer batches. Writes no test and no product code.
+description: Map every journey of the application end to end, role by role, screen by screen, move by move, until 100 % of the cases are covered by a real test. Use for "map the cases", "is the whole user journey sound", "list the e2e cases", "which buttons are not tested", "unvalidated paths". Reads the product code without writing it, writes the JSON case map outside the repository, has background breakers look for the cases it forgets, judges the coverage, then cuts the gaps into one livrer task list, one lot per journey. Writes no test and no product code.
 argument-hint: "[area or role]"
 ---
 
@@ -49,12 +49,12 @@ As soon as a role's map is written, an `Agent(subagent_type: "counterproof:break
 
 `node ${CLAUDE_PLUGIN_ROOT}/skills/cartographier/scripts/couverture.mjs <map>`, run from the repository root or its parent folder, returns `COUVERT` (exit 0) or each gap: a role with no case on a move, a case with no e2e, an e2e that is missing or whose title does not carry the case, an unknown reference, then `coverage: n/m cases`. That output, copied, is the report's measurement.
 
-## 5. Cut the gaps into livrer batches
+## 5. Cut the gaps into one livrer task list
 
-The cases with no e2e, sorted by journey, in batches of fifteen at most, each one an `counterproof:livrer` request:
+The cases with no e2e go into a single `counterproof:livrer` request, one lot per journey and per mode, with no cap on cases:
 
-- `refactor: journey <screen> (CAS-…)` when the product already returns the `attendu`: the e2e freezes what exists;
-- `bug: <symptom> (CAS-…)` when it does not: crash, refusal with no cause, value stored in the wrong place, move allowed that had to be refused.
+- a `refactor` lot, `journey <screen> (CAS-…)`, when the product already returns the `attendu`: the e2e freezes what exists;
+- a `bug` lot, `<symptom> (CAS-…)`, when it does not: crash, refusal with no cause, value stored in the wrong place, move allowed that had to be refused.
 
 Each test livrer writes carries the case identifier in its title, and the map receives its `e2e`. The map lives until `COUVERT`.
 

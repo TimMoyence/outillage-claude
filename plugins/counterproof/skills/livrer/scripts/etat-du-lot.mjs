@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -17,11 +17,15 @@ const PLAFOND_DU_LOT = 3;
 const LARGEUR_DU_MESSAGE = 100;
 const SUFFIXE_DE_TASKLIST = ".tasklist.json";
 const USAGE = 'ETAT <task list> [--gel [ids]|--vert [ids]|--regel id|--breaker CLEAR|COUNTEREXAMPLE|ARBITRAGE "<quote>"|--commit|--prochaine]';
+const ANCIEN_FORMAT = "a task list from before counterproof 4.8 (a single batch): rewrite it as lots of cases, as boucle.md shows";
+const TOUT_EST_CLOS = "every lot is closed: --commit prints the commit of those git has not seen";
 
 export const cheminDe = (reference) => String(reference ?? "").split(" :: ")[0].trim();
 
+const estUnFichier = (chemin) => statSync(chemin, { throwIfNoEntry: false })?.isFile() === true;
+
 const empreinteDuFichier = (racine, chemin) => {
-  if (!existsSync(join(racine, chemin))) return "absent";
+  if (!estUnFichier(join(racine, chemin))) return "absent";
   const contenu = readFileSync(join(racine, chemin));
   return createHash("sha1").update(Buffer.concat([Buffer.from(`blob ${contenu.length}\0`), contenu])).digest("hex");
 };
@@ -53,24 +57,27 @@ const ranger = (tasklist, contenu) => {
 };
 const contenuRange = (tasklist, empreinte) => (empreinte === null ? null : readFileSync(join(dossierDuJuge(tasklist), empreinte)));
 
-const ecrire = (tasklist, lot, etat) => {
+const ecrire = (tasklist, liste, etat) => {
   mkdirSync(dossierDuJuge(tasklist), { recursive: true });
   writeFileSync(join(dossierDuJuge(tasklist), "etat.json"), `${JSON.stringify(etat, null, 2)}\n`);
-  writeFileSync(tasklist, `${JSON.stringify(lot, null, 2)}\n`);
+  writeFileSync(tasklist, `${JSON.stringify(liste, null, 2)}\n`);
 };
 
 export const supprimerLaTasklist = (tasklist) => [tasklist, dossierDuJuge(tasklist)].forEach((chemin) => rmSync(chemin, { recursive: true, force: true }));
 
-export const lotDe = (chemin) => JSON.parse(readFileSync(chemin, "utf8"));
+export const tasklistDe = (chemin) => JSON.parse(readFileSync(chemin, "utf8"));
 
-export const racineDuLot = (lot, tasklist, dossier) => {
-  const [ici, voisin] = [dossier, join(dirname(resolve(tasklist)), lot.depot ?? "")].map((candidat) => depotDe(candidat, {}));
-  return [ici, voisin].find(({ nom }) => nom === lot.depot)?.racine ?? ici.racine;
+export const racineDe = (liste, tasklist, dossier) => {
+  const [ici, voisin] = [dossier, join(dirname(resolve(tasklist)), liste.depot ?? "")].map((candidat) => depotDe(candidat, {}));
+  return [ici, voisin].find(({ nom }) => nom === liste.depot)?.racine ?? ici.racine;
 };
 
-const commandeDu = (lot, cas) => cas.cmd ?? lot.cmd?.replaceAll("{test}", cheminDe(cas.test));
+const ancienne = (liste) => Boolean(liste.steps || liste.cas);
+const commandeDu = (liste, cas) => cas.cmd ?? liste.cmd?.replaceAll("{test}", cheminDe(cas.test));
 const etatAuGel = (lot) => (lot.mode === "refactor" ? "fige" : "rouge");
 const ecrit = (valeur) => typeof valeur === "string" && valeur.trim() !== "";
+const doublons = (noms) => [...new Set(noms.filter((nom, rang) => noms.indexOf(nom) !== rang))];
+const pluriel = (nombre, mot) => `${nombre} ${mot}${nombre > 1 ? "s" : ""}`;
 
 const critiqueClose = (critique, plafond) =>
   critique?.status === "CLEAR" || (critique?.status === "COUNTEREXAMPLE" && critique.passes >= plafond && ecrit(critique.arbitrage));
@@ -85,19 +92,31 @@ const griefsDesExemples = (lot, cas) => {
   ];
 };
 
-const griefsDuContrat = (lot) => [
-  ...(ecrit(lot.objectif) ? [] : ["no objectif: the goal in one sentence"]),
-  ...(ecrit(lot.fini_quand) ? [] : ["no fini_quand: the end criterion"]),
-  ...(!MODES_A_CONTRAT.includes(lot.mode)
-    ? []
-    : [
-        ...(lot.cadrage?.valide ? [] : ["contract not validated by the human (scoping)"]),
-        ...(critiqueClose(lot.cadrage?.critique, PLAFOND_DU_CONTRAT) ? [] : ["contract not criticised CLEAR by the breaker in contract mode, nor arbitrated by the human"]),
-      ]),
-  ...((lot.cas ?? []).length === 0 ? ["no case"] : lot.cas.flatMap((cas) => griefsDesExemples(lot, cas))),
-];
+const griefsDuContrat = (liste) => {
+  const lots = liste.lots ?? [];
+  return [
+    ...(ecrit(liste.objectif) ? [] : ["no objectif: the goal in one sentence"]),
+    ...(ecrit(liste.fini_quand) ? [] : ["no fini_quand: the end criterion"]),
+    ...(!lots.some((lot) => MODES_A_CONTRAT.includes(lot.mode))
+      ? []
+      : [
+          ...(liste.cadrage?.valide ? [] : ["contract not validated by the human (scoping)"]),
+          ...(critiqueClose(liste.cadrage?.critique, PLAFOND_DU_CONTRAT) ? [] : ["contract not criticised CLEAR by the breaker in contract mode, nor arbitrated by the human"]),
+        ]),
+    ...(lots.length === 0 ? ["no lot"] : []),
+    ...(lots.every((lot) => ecrit(lot.lot)) ? [] : ["a lot without its name in lot: the name scopes its commit"]),
+    ...doublons(lots.map((lot) => lot.lot)).map((nom) => `two lots are named ${nom}: a lot's name scopes its commit`),
+    ...doublons(lots.flatMap((lot) => (lot.cas ?? []).map((cas) => cas.id))).map((id) => `two cases are named ${id}: an id names one case`),
+    ...lots.flatMap((lot) =>
+      [
+        ...(ecrit(lot.objectif) ? [] : ["no objectif: what the lot delivers, the header of its commit"]),
+        ...((lot.cas ?? []).length === 0 ? ["no case"] : lot.cas.flatMap((cas) => griefsDesExemples(lot, cas))),
+      ].map((grief) => `${lot.lot} · ${grief}`),
+    ),
+  ];
+};
 
-const contenuDe = (racine, chemin) => (chemin && existsSync(join(racine, chemin)) ? readFileSync(join(racine, chemin), "utf8") : "");
+const contenuDe = (racine, chemin) => (chemin && estUnFichier(join(racine, chemin)) ? readFileSync(join(racine, chemin), "utf8") : "");
 
 const griefsDeLArgent = (cas, racine) => {
   if (!(cas.risques ?? []).includes("MONEY")) return [];
@@ -109,13 +128,13 @@ const griefsDeLArgent = (cas, racine) => {
       : [`${cas.id}: ${proprietes} contains no property (fast-check)`];
 };
 
-const griefsDuCas = (lot, cas, racine, etat) => {
-  const vu = etat.cas?.[cas.id];
-  if (!vu?.gel) return [`${cas.id} not frozen: --gel`];
+const griefsDuCas = (liste, lot, cas, racine, vu) => {
+  const vuDuCas = vu.cas?.[cas.id];
+  if (!vuDuCas?.gel) return [`${cas.id} not frozen: --gel`];
   return [
-    ...(vu.vert ? [] : [`${cas.id} ${etatAuGel(lot)}: the code, then --vert`]),
-    ...(vu.sha_test === empreinteDuFichier(racine, cheminDe(cas.test)) ? [] : [`${cas.id}: the test moved since its freeze: --regel ${cas.id}`]),
-    ...(vu.cmd === commandeDu(lot, cas) ? [] : [`${cas.id}: the command moved since its freeze`]),
+    ...(vuDuCas.vert ? [] : [`${cas.id} ${etatAuGel(lot)}: the code, then --vert`]),
+    ...(vuDuCas.sha_test === empreinteDuFichier(racine, cheminDe(cas.test)) ? [] : [`${cas.id}: the test moved since its freeze: --regel ${cas.id}`]),
+    ...(vuDuCas.cmd === commandeDu(liste, cas) ? [] : [`${cas.id}: the command moved since its freeze`]),
     ...griefsDeLArgent(cas, racine),
   ];
 };
@@ -125,11 +144,11 @@ const EXPORT_DE_FONCTION =
 const fonctionsExportees = (source) => new Set([...source.matchAll(EXPORT_DE_FONCTION)].map((trouve) => trouve[1] ?? trouve[2] ?? trouve[3]));
 const appelee = (nom, tests) => new RegExp(`(?<![\\w$])${nom.replaceAll("$", "\\$")}(?![\\w$])`).test(tests);
 
-const griefsDesSpecs = (lot, racine, tasklist, etat) => {
+const griefsDesSpecs = (lot, racine, tasklist, vu) => {
   const tests = testsDuLot(lot)
     .map((chemin) => contenuDe(racine, chemin))
     .join("\n");
-  return Object.entries(etat.avant ?? {}).flatMap(([fichier, empreinte]) => {
+  return Object.entries(vu.avant ?? {}).flatMap(([fichier, empreinte]) => {
     const anciennes = fonctionsExportees(contenuRange(tasklist, empreinte)?.toString("utf8") ?? "");
     return [...fonctionsExportees(contenuDe(racine, fichier))]
       .filter((nom) => !anciennes.has(nom) && !appelee(nom, tests))
@@ -137,52 +156,129 @@ const griefsDesSpecs = (lot, racine, tasklist, etat) => {
   });
 };
 
-const griefsDeLaFin = (lot, racine, etat) => {
+const griefsDeLaFin = (lot, racine, vu) => {
   const manquants = AUDIT.filter((champ) => !lot.audit?.[champ]);
   const empreinte = empreinteDuLot(lot, racine);
   return [
     ...(manquants.length === 0 ? [] : [`incomplete audit: ${manquants.join(", ")}`]),
-    ...(etat.vert?.empreinte === empreinte ? [] : ["the batch moved since the judge saw every case green: --vert"]),
-    ...(!critiqueClose(etat.breaker, PLAFOND_DU_LOT)
+    ...(vu.vert?.empreinte === empreinte ? [] : ["the batch moved since the judge saw every case green: --vert"]),
+    ...(!critiqueClose(vu.breaker, PLAFOND_DU_LOT)
       ? ["breaker without CLEAR on the final state, nor the human's arbitration"]
-      : etat.breaker.empreinte === empreinte
+      : vu.breaker.empreinte === empreinte
         ? []
         : ["the batch moved since the breaker's judgement: rerun it on the delta"]),
   ];
 };
 
-const ANCIEN_FORMAT = "a task list from before counterproof 4.7 (steps): rewrite it as cases, as boucle.md shows";
+const griefsDuLot = (liste, lot, racine, tasklist, vu) =>
+  [...(lot.cas ?? []).flatMap((cas) => griefsDuCas(liste, lot, cas, racine, vu)), ...griefsDesSpecs(lot, racine, tasklist, vu), ...griefsDeLaFin(lot, racine, vu)].map(
+    (grief) => `${lot.lot} · ${grief}`,
+  );
 
-export const griefsDuLivrable = (lot, racine, tasklist) => {
-  if (lot.steps || lot.lots) return [ANCIEN_FORMAT];
+const headDe = (racine) => spawnSync("git", ["-C", racine, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout?.trim() || null;
+
+const statutDe = (racine) =>
+  new Map(
+    (spawnSync("git", ["-C", racine, "status", "--porcelain", "--untracked-files=all"], { encoding: "utf8" }).stdout ?? "")
+      .split("\n")
+      .filter(Boolean)
+      .map((ligne) => [ligne.slice(3).replace(/^.* -> /, ""), ligne.slice(0, 2)]),
+  );
+
+const gitDe = (racine) =>
+  spawnSync("git", ["-C", racine, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).stdout?.trim() === "true" ? { statut: statutDe(racine), tete: headDe(racine) } : null;
+
+const vuDu = (etat, lot) => etat.lots?.[lot.lot] ?? {};
+const entame = (etat, lot) => Object.keys(vuDu(etat, lot).cas ?? {}).length > 0;
+const commitDe = (lot, vu, git) => vu.commit ?? (cheminsDuLot(lot).some((chemin) => git.statut.has(chemin)) ? null : git.tete);
+
+const suiviDe = (liste, etat, racine) => {
+  const lots = liste.lots ?? [];
+  const fermes = lots.map((lot, rang) => {
+    const { cloture, vert } = vuDu(etat, lot);
+    return (
+      cloture !== undefined &&
+      (lots.slice(rang + 1).some((suivant) => entame(etat, suivant)) || (cloture.empreinte === empreinteDuLot(lot, racine) && vert?.empreinte === cloture.empreinte))
+    );
+  });
+  return { lots, fermes, courant: lots[fermes.indexOf(false)], git: gitDe(racine) };
+};
+
+const enAttenteDe = (suivi, etat) => (suivi.git === null ? [] : suivi.lots.filter((lot, rang) => suivi.fermes[rang] && !commitDe(lot, vuDu(etat, lot), suivi.git)));
+
+const observer = (suivi, etat) => {
+  if (suivi.git === null) return;
+  suivi.lots.forEach((lot, rang) => {
+    const vu = vuDu(etat, lot);
+    if (suivi.fermes[rang] && !vu.commit) {
+      const commit = commitDe(lot, vu, suivi.git);
+      if (commit) vu.commit = commit;
+    }
+  });
+};
+
+export const griefsDuLivrable = (liste, racine, tasklist) => {
+  if (ancienne(liste)) return [ANCIEN_FORMAT];
   const etat = etatDuJuge(tasklist);
+  const suivi = suiviDe(liste, etat, racine);
   return [
-    ...griefsDuContrat(lot),
-    ...(lot.cas ?? []).flatMap((cas) => griefsDuCas(lot, cas, racine, etat)),
-    ...griefsDesSpecs(lot, racine, tasklist, etat),
-    ...griefsDeLaFin(lot, racine, etat),
+    ...griefsDuContrat(liste),
+    ...suivi.lots.flatMap((lot, rang) => {
+      if (suivi.fermes[rang])
+        return suivi.git !== null && !commitDe(lot, vuDu(etat, lot), suivi.git) ? [`${lot.lot} · closed, its commit not seen in git: run the commit --commit printed`] : [];
+      if (lot !== suivi.courant) return [`${lot.lot} · to come after ${suivi.courant.lot}: ${pluriel((lot.cas ?? []).length, "case")}`];
+      const griefs = griefsDuLot(liste, lot, racine, tasklist, vuDu(etat, lot));
+      return griefs.length > 0 ? griefs : [`${lot.lot} · ready: run --commit, which closes it and prints its commit`];
+    }),
   ];
 };
 
-export const phaseDe = (tasklist) => {
-  const lot = lotDe(tasklist);
-  if (lot.steps || lot.lots) return ANCIEN_FORMAT;
-  const contrat = griefsDuContrat(lot);
-  if (contrat.length > 0) return `scoping: ${contrat.join("; ")}`;
-  const vus = etatDuJuge(tasklist).cas ?? {};
-  const aGeler = lot.cas.find((cas) => !vus[cas.id]?.gel);
+const phaseDuLot = (lot, vu) => {
+  const vus = vu.cas ?? {};
+  const aGeler = (lot.cas ?? []).find((cas) => !vus[cas.id]?.gel);
   if (aGeler) return `loop · write then freeze ${aGeler.id}: ${aGeler.regle}`;
   const aCoder = lot.cas.find((cas) => !vus[cas.id].vert);
   if (aCoder) return `loop · code until ${aCoder.id} is green: ${aCoder.regle}`;
-  return "final pass: audit, breaker, then the commit";
+  return "final pass: audit, breaker, then --commit";
 };
 
-export const prochaineDe = (tasklist) => {
-  const lot = lotDe(tasklist);
-  const vus = etatDuJuge(tasklist).cas ?? {};
-  const enCours = (lot.cas ?? []).find((cas) => !vus[cas.id]?.vert);
-  const phase = phaseDe(tasklist);
-  return [`${lot.lot} · ${phase}`, ...(enCours && phase.startsWith("loop") ? [JSON.stringify(enCours, null, 2)] : [])].join("\n");
+const phaseDuSuivi = (liste, etat, suivi) => {
+  const contrat = griefsDuContrat(liste);
+  if (contrat.length > 0) return `scoping: ${contrat.join("; ")}`;
+  if (suivi.courant) return `${suivi.courant.lot} · ${phaseDuLot(suivi.courant, vuDu(etat, suivi.courant))}`;
+  const enAttente = enAttenteDe(suivi, etat);
+  return enAttente.length > 0 ? `commit: ${enAttente.map((lot) => lot.lot).join(", ")} wait for their commit, which --commit prints` : "delivered: every lot closed";
+};
+
+const ligneDuLot = (lot, rang, etat, suivi) => {
+  const vu = vuDu(etat, lot);
+  const nombre = (lot.cas ?? []).length;
+  if (suivi.fermes[rang]) {
+    const commit = suivi.git === null ? null : commitDe(lot, vu, suivi.git);
+    return `✓ ${lot.lot} · ${suivi.git === null ? "closed" : commit ? `committed ${commit}` : "closed, commit not seen"}`;
+  }
+  if (lot === suivi.courant) return `→ ${lot.lot} · ${(lot.cas ?? []).filter((cas) => vu.cas?.[cas.id]?.vert).length}/${nombre} cases green`;
+  return `· ${lot.lot} · to come, ${pluriel(nombre, "case")}`;
+};
+
+const racineParDefaut = (tasklist) => racineDe(tasklistDe(tasklist), tasklist, process.cwd());
+
+export const phaseDe = (tasklist, racine = racineParDefaut(tasklist)) => {
+  const liste = tasklistDe(tasklist);
+  if (ancienne(liste)) return ANCIEN_FORMAT;
+  const etat = etatDuJuge(tasklist);
+  return phaseDuSuivi(liste, etat, suiviDe(liste, etat, racine));
+};
+
+export const prochaineDe = (tasklist, racine = racineParDefaut(tasklist)) => {
+  const liste = tasklistDe(tasklist);
+  if (ancienne(liste)) return ANCIEN_FORMAT;
+  const etat = etatDuJuge(tasklist);
+  const suivi = suiviDe(liste, etat, racine);
+  const phase = phaseDuSuivi(liste, etat, suivi);
+  const vus = suivi.courant ? (vuDu(etat, suivi.courant).cas ?? {}) : {};
+  const enCours = phase.includes(" · loop · ") ? suivi.courant.cas.find((cas) => !vus[cas.id]?.vert) : undefined;
+  return [phase, ...suivi.lots.map((lot, rang) => ligneDuLot(lot, rang, etat, suivi)), ...(enCours ? [JSON.stringify(enCours, null, 2)] : [])].join("\n");
 };
 
 const jouer = (racine, cmd, id) => {
@@ -226,74 +322,90 @@ const verdictDuJeu = (mode, { exit, coupure, journal }, refusDe) => {
   return ecart === null ? { cause, rouge: cause === null ? "" : `, ${ROUGES[cause]}` } : { refus: refusDe(`${ecart} (log ${journal})`), code: 1 };
 };
 
-const casChoisis = (lot, ids) => (ids.length === 0 ? (lot.cas ?? []) : ids.map((id) => lot.cas?.find((cas) => cas.id === id) ?? { id, inconnu: true }));
-
-const parCas = (tasklist, ids, traiter) => {
-  const lot = lotDe(tasklist);
+const ouvrir = (tasklist, racine) => {
+  const liste = tasklistDe(tasklist);
   const etat = etatDuJuge(tasklist);
-  etat.cas ??= {};
+  const suivi = suiviDe(liste, etat, racine);
+  observer(suivi, etat);
+  etat.lots ??= {};
+  const vu = suivi.courant === undefined ? undefined : (etat.lots[suivi.courant.lot] ??= {});
+  return { liste, etat, suivi, lot: suivi.courant, vu };
+};
+
+const horsDuLot = (liste, lot, id, tasklist) => {
+  const rang = liste.lots.findIndex((autre) => (autre.cas ?? []).some((cas) => cas.id === id));
+  if (rang === -1) return `${id}: no case of that name in ${tasklist}`;
+  const autre = liste.lots[rang].lot;
+  return rang > liste.lots.indexOf(lot) ? `${id} belongs to the lot ${autre}, which opens once ${lot.lot} is closed by --commit` : `${id} belongs to the lot ${autre}, already closed`;
+};
+
+const parCas = (tasklist, ids, racine, traiter) => {
+  const { liste, etat, lot, vu } = ouvrir(tasklist, racine);
+  if (lot === undefined) return { lignes: [TOUT_EST_CLOS], code: 2 };
+  vu.cas ??= {};
   const lignes = [];
   let code = 0;
-  for (const cas of casChoisis(lot, ids)) {
-    const issue = cas.inconnu ? { ligne: `${cas.id}: no case of that name in ${tasklist}`, code: 2 } : traiter(lot, cas, etat);
+  for (const id of ids.length === 0 ? (lot.cas ?? []).map((cas) => cas.id) : ids) {
+    const cas = (lot.cas ?? []).find((candidat) => candidat.id === id);
+    const issue = cas === undefined ? { ligne: horsDuLot(liste, lot, id, tasklist), code: 2 } : traiter(liste, lot, cas, vu);
     lignes.push(issue.ligne);
     code = Math.max(code, issue.code);
   }
-  return { lot, etat, lignes, code };
+  return { liste, lot, etat, vu, lignes, code };
 };
 
 const avantDu = (lot, racine, tasklist) =>
-  Object.fromEntries((lot.fichiers ?? []).map((fichier) => [fichier, existsSync(join(racine, fichier)) ? ranger(tasklist, readFileSync(join(racine, fichier))) : null]));
-
-const headDe = (racine) => spawnSync("git", ["-C", racine, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout?.trim() || null;
+  Object.fromEntries((lot.fichiers ?? []).map((fichier) => [fichier, estUnFichier(join(racine, fichier)) ? ranger(tasklist, readFileSync(join(racine, fichier))) : null]));
 
 const geler = (tasklist, ids, racine) => {
-  const { lot, etat, lignes, code } = parCas(tasklist, ids, (lot, cas, etat) => {
-    if (etat.cas[cas.id]?.gel) return { ligne: `${cas.id} already frozen: a test touched since goes through --regel ${cas.id}`, code: 0 };
-    const cmd = commandeDu(lot, cas);
-    if (!cmd) return { ligne: `${cas.id}: the freeze plays a command: give the batch a cmd with {test}, or the case its own cmd`, code: 2 };
+  const { liste, lot, etat, vu, lignes, code } = parCas(tasklist, ids, racine, (liste, lot, cas, vu) => {
+    if (vu.cas[cas.id]?.gel) return { ligne: `${cas.id} already frozen: a test touched since goes through --regel ${cas.id}`, code: 0 };
+    const cmd = commandeDu(liste, cas);
+    if (!cmd) return { ligne: `${cas.id}: the freeze plays a command: give the task list a cmd with {test}, or the case its own cmd`, code: 2 };
     const passage = jouer(racine, cmd, cas.id);
     const verdict = verdictDuJeu(lot.mode, passage, (ecart) => `${cas.id} not frozen: ${cmd} ${ecart}`);
     if (verdict.refus) return { ligne: verdict.refus, code: verdict.code };
     const avant = avantDu(lot, racine, tasklist);
-    etat.avant = { ...avant, ...etat.avant };
-    etat.cas[cas.id] = { cmd, sha_test: empreinteDuFichier(racine, cheminDe(cas.test)), avant, gel: { exit: passage.exit, cause: verdict.cause } };
+    vu.avant = { ...avant, ...vu.avant };
+    vu.cas[cas.id] = { cmd, sha_test: empreinteDuFichier(racine, cheminDe(cas.test)), avant, gel: { exit: passage.exit, cause: verdict.cause } };
     cas.etat = etatAuGel(lot);
     return { ligne: `${cas.id} frozen: ${cmd} → EXIT=${passage.exit}${verdict.rouge} (log ${passage.journal})`, code: 0 };
   });
-  const base = etat.base === undefined ? headDe(racine) : undefined;
-  if (base !== undefined) etat.base = base;
-  ecrire(tasklist, lot, etat);
+  if (lot === undefined) return { sortie: lignes.join("\n"), code };
+  const base = vu.base === undefined ? headDe(racine) : undefined;
+  if (base !== undefined) vu.base = base;
+  ecrire(tasklist, liste, etat);
   return { sortie: [...(base ? [`base ${base}: the audit measures from it`] : []), ...lignes].join("\n"), code };
 };
 
 const verdir = (tasklist, ids, racine) => {
-  const { lot, etat, lignes, code } = parCas(tasklist, ids, (lot, cas, etat) => {
-    const vu = etat.cas[cas.id];
-    if (!vu?.gel) return { ligne: `${cas.id} never frozen: --gel before its code`, code: 1 };
-    const cmd = commandeDu(lot, cas);
+  const { liste, lot, etat, vu, lignes, code } = parCas(tasklist, ids, racine, (liste, lot, cas, vu) => {
+    const vuDuCas = vu.cas[cas.id];
+    if (!vuDuCas?.gel) return { ligne: `${cas.id} never frozen: --gel before its code`, code: 1 };
+    const cmd = commandeDu(liste, cas);
     const retombe = (ligne, code) => {
-      delete vu.vert;
+      delete vuDuCas.vert;
       cas.etat = etatAuGel(lot);
       return { ligne, code };
     };
-    if (cmd !== vu.cmd) return retombe(`${cas.id}: the command moved since its freeze (${vu.cmd})`, 1);
-    if (vu.sha_test !== empreinteDuFichier(racine, cheminDe(cas.test))) return retombe(`${cas.id}: the test moved since its freeze: --regel ${cas.id}`, 1);
+    if (cmd !== vuDuCas.cmd) return retombe(`${cas.id}: the command moved since its freeze (${vuDuCas.cmd})`, 1);
+    if (vuDuCas.sha_test !== empreinteDuFichier(racine, cheminDe(cas.test))) return retombe(`${cas.id}: the test moved since its freeze: --regel ${cas.id}`, 1);
     const passage = jouer(racine, cmd, cas.id);
     if (passage.exit === null) return retombe(`${cas.id}: ${cmd} cut by ${passage.coupure} (log ${passage.journal})`, 2);
     if (passage.exit !== 0) return retombe(`${cas.id} still red: ${cmd} → EXIT=${passage.exit} (log ${passage.journal})`, 1);
-    vu.vert = { journal: passage.journal };
+    vuDuCas.vert = { journal: passage.journal };
     cas.etat = "vert";
-    const auGel = `EXIT=${vu.gel.exit}${vu.gel.cause ? `, ${ROUGES[vu.gel.cause]}` : ""}`;
+    const auGel = `EXIT=${vuDuCas.gel.exit}${vuDuCas.gel.cause ? `, ${ROUGES[vuDuCas.gel.cause]}` : ""}`;
     return { ligne: `${cas.id} green: ${cmd} → EXIT=0 (log ${passage.journal}); at the freeze ${auGel}`, code: 0 };
   });
-  if ((lot.cas ?? []).every((cas) => etat.cas[cas.id]?.vert)) etat.vert = { empreinte: empreinteDuLot(lot, racine) };
-  else delete etat.vert;
-  ecrire(tasklist, lot, etat);
+  if (lot === undefined) return { sortie: lignes.join("\n"), code };
+  if ((lot.cas ?? []).every((cas) => vu.cas[cas.id]?.vert)) vu.vert = { empreinte: empreinteDuLot(lot, racine) };
+  else delete vu.vert;
+  ecrire(tasklist, liste, etat);
   return { sortie: lignes.join("\n"), code };
 };
 
-const contenuActuel = (racine, fichier) => (existsSync(join(racine, fichier)) ? readFileSync(join(racine, fichier)) : null);
+const contenuActuel = (racine, fichier) => (estUnFichier(join(racine, fichier)) ? readFileSync(join(racine, fichier)) : null);
 const memeContenu = (a, b) => (a === null || b === null ? a === b : a.equals(b));
 
 const poser = (racine, fichier, contenu) => {
@@ -321,17 +433,17 @@ const jouerSurLAvant = (tasklist, racine, cmd, id, avant) => {
 };
 
 const regeler = (tasklist, [id], racine) => {
-  const { lot, etat, lignes, code } = parCas(tasklist, [id], (lot, cas, etat) => {
-    const vu = etat.cas[cas.id];
-    if (!vu?.gel) return { ligne: `${cas.id} was never frozen: freeze it with --gel`, code: 2 };
-    const cmd = commandeDu(lot, cas);
-    const passage = jouerSurLAvant(tasklist, racine, cmd, cas.id, vu.avant);
+  const { liste, lot, etat, vu, lignes, code } = parCas(tasklist, [id], racine, (liste, lot, cas, vu) => {
+    const vuDuCas = vu.cas[cas.id];
+    if (!vuDuCas?.gel) return { ligne: `${cas.id} was never frozen: freeze it with --gel`, code: 2 };
+    const cmd = commandeDu(liste, cas);
+    const passage = jouerSurLAvant(tasklist, racine, cmd, cas.id, vuDuCas.avant);
     if (passage.ecrases.length > 0)
       return { ligne: `${cas.id} not refrozen: ${passage.ecrases.join(", ")} changed during the replay and stayed as found: re-read it, then merge the case's code back`, code: 2 };
     const verdict = verdictDuJeu(lot.mode, passage, (ecart) => `${cas.id} not refrozen: ${cmd} ${ecart}`);
     if (verdict.refus) return { ligne: verdict.refus, code: verdict.code };
-    const tardifs = (lot.fichiers ?? []).filter((fichier) => !Object.hasOwn(vu.avant, fichier));
-    etat.cas[cas.id] = { ...vu, cmd, sha_test: empreinteDuFichier(racine, cheminDe(cas.test)), gel: { exit: passage.exit, cause: verdict.cause, regel: true }, vert: undefined };
+    const tardifs = (lot.fichiers ?? []).filter((fichier) => !Object.hasOwn(vuDuCas.avant, fichier));
+    vu.cas[cas.id] = { ...vuDuCas, cmd, sha_test: empreinteDuFichier(racine, cheminDe(cas.test)), gel: { exit: passage.exit, cause: verdict.cause, regel: true }, vert: undefined };
     cas.etat = etatAuGel(lot);
     return {
       ligne: [
@@ -341,9 +453,9 @@ const regeler = (tasklist, [id], racine) => {
       code: 0,
     };
   });
-  if (code === 0) {
-    delete etat.vert;
-    ecrire(tasklist, lot, etat);
+  if (lot !== undefined && code === 0) {
+    delete vu.vert;
+    ecrire(tasklist, liste, etat);
   }
   return { sortie: lignes.join("\n"), code };
 };
@@ -352,24 +464,24 @@ const VERDICTS = ["CLEAR", "COUNTEREXAMPLE", "ARBITRAGE"];
 
 const enregistrerLeBreaker = (tasklist, [verdict, arbitrage], racine) => {
   if (!VERDICTS.includes(verdict)) return { sortie: `--breaker ${verdict ?? ""}: the verdict is ${VERDICTS.join(", ")}`, code: 2 };
-  const lot = lotDe(tasklist);
-  const etat = etatDuJuge(tasklist);
+  const { liste, etat, lot, vu } = ouvrir(tasklist, racine);
+  if (lot === undefined) return { sortie: TOUT_EST_CLOS, code: 2 };
   const empreinte = empreinteDuLot(lot, racine);
-  const passes = etat.breaker?.passes ?? 0;
+  const passes = vu.breaker?.passes ?? 0;
   if (verdict === "COUNTEREXAMPLE") {
-    etat.breaker = { status: verdict, passes: passes + 1, empreinte };
-    ecrire(tasklist, lot, etat);
+    vu.breaker = { status: verdict, passes: passes + 1, empreinte };
+    ecrire(tasklist, liste, etat);
     const auPlafond = passes + 1 >= PLAFOND_DU_LOT ? `; at this cap, the class of the remaining counterexamples goes to the human, whose answer is recorded with --breaker ARBITRAGE "<human, date: «answer»>"` : "";
     return { sortie: `breaker pass ${passes + 1} in COUNTEREXAMPLE: each counterexample becomes a case (--gel, the code, --vert), then the breaker on the delta${auPlafond}`, code: 0 };
   }
-  if (etat.vert?.empreinte !== empreinte) return { sortie: "the breaker's verdict holds for a state the judge saw all green: --vert on this state first", code: 1 };
+  if (vu.vert?.empreinte !== empreinte) return { sortie: "the breaker's verdict holds for a state the judge saw all green: --vert on this state first", code: 1 };
   if (verdict === "ARBITRAGE") {
-    if (etat.breaker?.status !== "COUNTEREXAMPLE" || passes < PLAFOND_DU_LOT)
+    if (vu.breaker?.status !== "COUNTEREXAMPLE" || passes < PLAFOND_DU_LOT)
       return { sortie: `an arbitration closes the breaker only after its third COUNTEREXAMPLE pass (${passes} so far)`, code: 1 };
     if (!ecrit(arbitrage)) return { sortie: 'an arbitration quotes the human: --breaker ARBITRAGE "<human, date: «answer»>"', code: 1 };
-    etat.breaker = { ...etat.breaker, arbitrage, empreinte };
-  } else etat.breaker = { status: verdict, passes, empreinte };
-  ecrire(tasklist, lot, etat);
+    vu.breaker = { ...vu.breaker, arbitrage, empreinte };
+  } else vu.breaker = { status: verdict, passes, empreinte };
+  ecrire(tasklist, liste, etat);
   return { sortie: `breaker ${verdict} recorded on the batch as it stands (${empreinte})`, code: 0 };
 };
 
@@ -387,31 +499,41 @@ const replier = (texte, largeur) => {
 
 const TYPES = { feature: "feat", bug: "fix", refactor: "refactor" };
 
-const statutDe = (racine) =>
-  new Map(
-    spawnSync("git", ["-C", racine, "status", "--porcelain", "--untracked-files=all"], { encoding: "utf8" })
-      .stdout.split("\n")
-      .filter(Boolean)
-      .map((ligne) => [ligne.slice(3).replace(/^.* -> /, ""), ligne.slice(0, 2)]),
-  );
-
 const contenuALaTete = (racine, fichier) => {
   const lecture = spawnSync("git", ["-C", racine, "show", `HEAD:${fichier}`]);
   return lecture.status === 0 ? lecture.stdout : null;
 };
 
+const messageDe = (liste, enAttente) => {
+  const regles = (lot) => (lot.cas ?? []).flatMap((cas) => replier(`- ${cas.id} : ${cas.regle}`, LARGEUR_DU_MESSAGE));
+  if (enAttente.length === 1) {
+    const [lot] = enAttente;
+    return [`${TYPES[lot.mode]}(${lot.lot}): ${lot.objectif}`, ...regles(lot)];
+  }
+  const type = TYPES[Object.keys(TYPES).find((mode) => enAttente.some((lot) => lot.mode === mode))];
+  return [`${type}: ${liste.objectif}`, ...enAttente.flatMap((lot, rang) => [...(rang > 0 ? [""] : []), `${lot.lot}: ${lot.objectif}`, ...regles(lot)])];
+};
+
 const committer = (tasklist, racine) => {
-  const lot = lotDe(tasklist);
-  const griefs = griefsDuLivrable(lot, racine, tasklist);
-  if (griefs.length > 0) return { sortie: griefs.map((grief) => `${lot.lot} · ${grief}`).join("\n"), code: 1 };
+  const { liste, etat, suivi, lot, vu } = ouvrir(tasklist, racine);
+  if (lot !== undefined) {
+    const griefs = [...griefsDuContrat(liste), ...griefsDuLot(liste, lot, racine, tasklist, vu)];
+    if (griefs.length > 0) return { sortie: griefs.join("\n"), code: 1 };
+    vu.cloture = { empreinte: empreinteDuLot(lot, racine) };
+    delete vu.commit;
+  }
+  ecrire(tasklist, liste, etat);
+  const enAttente = [...enAttenteDe(suivi, etat), ...(lot === undefined ? [] : [lot])];
+  if (enAttente.length === 0) return { sortie: "every lot is closed and git has seen its commit: nothing left to commit", code: 0 };
+  const [entete, ...corps] = messageDe(liste, enAttente);
   const message = join(dossierDuJuge(tasklist), "message.txt");
-  const entete = `${TYPES[lot.mode]}(${lot.lot}): ${lot.objectif}`;
-  writeFileSync(message, `${[entete, "", ...lot.cas.flatMap((cas) => replier(`- ${cas.id} : ${cas.regle}`, LARGEUR_DU_MESSAGE))].join("\n")}\n`);
-  const statut = statutDe(racine);
-  const chemins = cheminsDuLot(lot).filter((chemin) => statut.has(chemin));
+  writeFileSync(message, `${[entete, "", ...corps].join("\n")}\n`);
+  const statut = suivi.git?.statut ?? new Map();
+  const tous = [...new Set(enAttente.flatMap((autre) => cheminsDuLot(autre)))].sort();
+  const chemins = tous.filter((chemin) => statut.has(chemin));
   const neufs = chemins.filter((chemin) => statut.get(chemin) === "??");
-  const dehors = [...statut.keys()].filter((chemin) => !cheminsDuLot(lot).includes(chemin)).sort();
-  const avant = etatDuJuge(tasklist).avant ?? {};
+  const dehors = [...statut.keys()].filter((chemin) => !tous.includes(chemin)).sort();
+  const avant = Object.assign({}, ...enAttente.map((autre) => vuDu(etat, autre).avant ?? {}).reverse());
   const portes = Object.keys(avant)
     .filter((fichier) => !memeContenu(contenuRange(tasklist, avant[fichier]), contenuALaTete(racine, fichier)))
     .sort();
@@ -429,9 +551,8 @@ const committer = (tasklist, racine) => {
 };
 
 const juger = (tasklist, racine) => {
-  const lot = lotDe(tasklist);
-  const griefs = griefsDuLivrable(lot, racine, tasklist);
-  return griefs.length === 0 ? { sortie: "LIVRABLE", code: 0 } : { sortie: griefs.map((grief) => `${lot.lot} · ${grief}`).join("\n"), code: 1 };
+  const griefs = griefsDuLivrable(tasklistDe(tasklist), racine, tasklist);
+  return griefs.length === 0 ? { sortie: "LIVRABLE", code: 0 } : { sortie: griefs.join("\n"), code: 1 };
 };
 
 const ACTIONS = {
@@ -440,7 +561,7 @@ const ACTIONS = {
   "--regel": regeler,
   "--breaker": enregistrerLeBreaker,
   "--commit": (tasklist, _reste, racine) => committer(tasklist, racine),
-  "--prochaine": (tasklist) => ({ sortie: prochaineDe(tasklist), code: 0 }),
+  "--prochaine": (tasklist, _reste, racine) => ({ sortie: prochaineDe(tasklist, racine), code: 0 }),
 };
 
 if (lanceDirectement(import.meta.url)) {
@@ -452,8 +573,9 @@ if (lanceDirectement(import.meta.url)) {
       code: 2,
     };
   else if (option !== undefined && !Object.hasOwn(ACTIONS, option)) issue = { sortie: `${option}: unknown option; ${USAGE}`, code: 2 };
+  else if (ancienne(tasklistDe(chemin))) issue = { sortie: ANCIEN_FORMAT, code: 1 };
   else {
-    const racine = racineDuLot(lotDe(chemin), chemin, process.cwd());
+    const racine = racineDe(tasklistDe(chemin), chemin, process.cwd());
     issue = option === undefined ? juger(chemin, racine) : ACTIONS[option](chemin, reste, racine);
   }
   process.stdout.write(`${issue.sortie}\n`);
