@@ -17,7 +17,7 @@ const PLAFOND_DU_LOT = 3;
 const LARGEUR_DU_MESSAGE = 100;
 const SUFFIXE_DE_TASKLIST = ".tasklist.json";
 const USAGE = 'ETAT <task list> [--gel [ids]|--vert [ids]|--regel id|--breaker CLEAR|COUNTEREXAMPLE|ARBITRAGE "<quote>"|--commit|--prochaine]';
-const ANCIEN_FORMAT = "a task list from before counterproof 4.8 (a single batch): rewrite it as lots of cases, as boucle.md shows";
+const ANCIEN_FORMAT = "a task list from before counterproof 4.7 (steps): rewrite it as lots of cases, as boucle.md shows";
 const TOUT_EST_CLOS = "every lot is closed: --commit prints the commit of those git has not seen";
 
 export const cheminDe = (reference) => String(reference ?? "").split(" :: ")[0].trim();
@@ -43,7 +43,8 @@ const empreinteDuLot = (lot, racine) => {
 const dossierDuJuge = (tasklist) => `${tasklist}.juge`;
 const etatDuJuge = (tasklist) => {
   try {
-    return JSON.parse(readFileSync(join(dossierDuJuge(tasklist), "etat.json"), "utf8"));
+    const etat = JSON.parse(readFileSync(join(dossierDuJuge(tasklist), "etat.json"), "utf8"));
+    return etat.cas && !etat.lots ? { lots: { [tasklistDe(tasklist).lots[0].lot]: etat } } : etat;
   } catch {
     return {};
   }
@@ -65,14 +66,20 @@ const ecrire = (tasklist, liste, etat) => {
 
 export const supprimerLaTasklist = (tasklist) => [tasklist, dossierDuJuge(tasklist)].forEach((chemin) => rmSync(chemin, { recursive: true, force: true }));
 
-export const tasklistDe = (chemin) => JSON.parse(readFileSync(chemin, "utf8"));
+const enLots = (liste) => {
+  if (!Array.isArray(liste.cas) || liste.steps) return liste;
+  const { lot, mode, fichiers, specs, cas, audit, ...reste } = liste;
+  return { ...reste, lots: [{ lot, mode, objectif: liste.objectif, fichiers, specs, cas, audit }] };
+};
+
+export const tasklistDe = (chemin) => enLots(JSON.parse(readFileSync(chemin, "utf8")));
 
 export const racineDe = (liste, tasklist, dossier) => {
   const [ici, voisin] = [dossier, join(dirname(resolve(tasklist)), liste.depot ?? "")].map((candidat) => depotDe(candidat, {}));
   return [ici, voisin].find(({ nom }) => nom === liste.depot)?.racine ?? ici.racine;
 };
 
-const ancienne = (liste) => Boolean(liste.steps || liste.cas);
+const ancienne = (liste) => Boolean(liste.steps || liste.lots?.some((lot) => lot?.steps));
 const commandeDu = (liste, cas) => cas.cmd ?? liste.cmd?.replaceAll("{test}", cheminDe(cas.test));
 const etatAuGel = (lot) => (lot.mode === "refactor" ? "fige" : "rouge");
 const ecrit = (valeur) => typeof valeur === "string" && valeur.trim() !== "";

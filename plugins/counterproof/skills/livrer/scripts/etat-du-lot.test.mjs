@@ -581,17 +581,35 @@ test("les noms de lots et les ids de cas sont uniques sur toute la task list", (
   assert.match(manque, /^two cases are named PAU-1: an id names one case$/m);
 });
 
-test("une task list d'avant les lots se refuse en nommant la réécriture", () => {
+test("une task list en étapes, à la racine ou dans ses lots, se refuse en nommant la réécriture", () => {
   const { racine, tasklist } = chantier();
-  const REECRITURE = ["a task list from before counterproof 4.8 (a single batch): rewrite it as lots of cases, as boucle.md shows"];
-  writeFileSync(tasklist, JSON.stringify({ lot: "pause", mode: "bug", steps: [{ id: "S1" }] }));
-  assert.deepEqual(griefs({ racine, tasklist }), REECRITURE);
-  writeFileSync(tasklist, JSON.stringify({ lot: "pause", mode: "bug", objectif: "o", fini_quand: "f", cas: [unCas()] }));
-  assert.deepEqual(griefs({ racine, tasklist }), REECRITURE);
-  for (const option of [[], ["--prochaine"], ["--gel"], ["--commit"]]) {
-    const refus = etat(racine, tasklist, ...option);
-    assert.deepEqual({ code: refus.status, sortie: refus.stdout }, { code: 1, sortie: `${REECRITURE[0]}\n` }, option.join(" "));
+  const REECRITURE = ["a task list from before counterproof 4.7 (steps): rewrite it as lots of cases, as boucle.md shows"];
+  for (const ancienne of [{ lot: "pause", mode: "bug", steps: [{ id: "S1" }] }, { lots: [{ lot: "pause", mode: "bug", steps: [{ id: "S1" }] }] }]) {
+    writeFileSync(tasklist, JSON.stringify(ancienne));
+    assert.deepEqual(griefs({ racine, tasklist }), REECRITURE);
+    for (const option of [[], ["--prochaine"], ["--gel"], ["--commit"]]) {
+      const refus = etat(racine, tasklist, ...option);
+      assert.deepEqual({ code: refus.status, sortie: refus.stdout }, { code: 1, sortie: `${REECRITURE[0]}\n` }, option.join(" "));
+    }
   }
+});
+
+test("une task list 4.7, un lot à plat, se lit comme une task list d'un lot, état du juge compris, et s'écrit en lots à sa première action", () => {
+  const chemins = vertEtClear();
+  const { racine, tasklist } = chemins;
+  const vu = vuDuLot(tasklist);
+  const { lots: [lot], ...liste } = lu(tasklist);
+  writeFileSync(tasklist, JSON.stringify({ ...liste, ...lot }));
+  writeFileSync(join(`${tasklist}.juge`, "etat.json"), JSON.stringify(vu));
+  assert.deepEqual(griefs(chemins), PRET);
+  assert.match(reussi(etat(racine, tasklist, "--prochaine")).stdout, /^pause · final pass: audit, breaker, then --commit\n→ pause · 1\/1 cases green\n$/);
+  clos(chemins);
+  assert.equal(reussi(etat(racine, tasklist)).stdout, "LIVRABLE\n");
+  assert.deepEqual(
+    lu(tasklist).lots.map(({ lot: nom, cas }) => [nom, cas.length]),
+    [["pause", 1]],
+  );
+  assert.equal(typeof vuDuLot(tasklist).cloture.empreinte, "string");
 });
 
 for (const mode of ["feature", "bug"]) {
