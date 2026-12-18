@@ -11,6 +11,7 @@ import { lanceDirectement } from "./lancement.mjs";
 
 const PASSES_AU_PLUS = 3;
 const ANALYSE = ["analyze", "--index-only", "--drop-embeddings"];
+const FICHIERS_SANS_CHEMIN = "MATCH (f:File) WHERE f.filePath = '' RETURN count(f) AS vides";
 const IDENTIFIANT = /^[A-Za-z_$][\w$]{2,}$/;
 const FORME_DE_CODE = /[a-z][A-Z]|[A-Za-z]_[A-Za-z]/;
 const OPTIONS_A_VALEUR = new Set(["-A", "-B", "-C", "-m", "-f", "--max-depth", "--max-count", "--threads", "--open-files-in-pager"]);
@@ -69,15 +70,32 @@ export const rafraichirLIndex = (racine, env = process.env) => {
   return { etat: "lance", journal };
 };
 
+const fichiersSansChemin = (racine) => {
+  const { status, stdout } = spawnSync("gitnexus", ["cypher", "-r", racine, FICHIERS_SANS_CHEMIN], { cwd: racine, encoding: "utf8" });
+  const compte = status === 0 ? /\|\s*(\d+)\s*\|/.exec(stdout)?.[1] : undefined;
+  return compte === undefined ? undefined : Number(compte);
+};
+
+const analyser = (racine, journal, ...options) => {
+  const { status, error } = spawnSync("gitnexus", [...ANALYSE, ...options], { cwd: racine, stdio: ["ignore", journal, journal] });
+  if (status !== 0) return String(status ?? error?.code);
+  const vides = fichiersSansChemin(racine);
+  if (vides === undefined) return "unverified, cypher did not read the graph";
+  if (vides === 0) return "0";
+  if (options.includes("--force")) return `corrupt, ${vides} files without a path in the graph`;
+  writeFileSync(journal, `[counterproof] ${vides} files without a path in the graph: rebuilt with --force\n`);
+  return analyser(racine, journal, "--force");
+};
+
 const passer = (racine) => {
   const journal = openSync(journalDe(racine), "w");
   try {
     for (let passe = 1; passe <= PASSES_AU_PLUS; passe++) {
       const avant = headDe(racine);
       writeFileSync(journal, `[counterproof] pass ${passe} at ${avant.slice(0, 7)}, ${new Date().toISOString()}\n`);
-      const analyse = spawnSync("gitnexus", ANALYSE, { cwd: racine, stdio: ["ignore", journal, journal] });
-      writeFileSync(journal, `[counterproof] EXIT=${analyse.status ?? analyse.error?.code}\n`);
-      if (analyse.status !== 0 || headDe(racine) === avant) break;
+      const verdict = analyser(racine, journal);
+      writeFileSync(journal, `[counterproof] EXIT=${verdict}\n`);
+      if (verdict !== "0" || headDe(racine) === avant) break;
     }
   } finally {
     closeSync(journal);
