@@ -297,6 +297,21 @@ test("un test retouché après son gel se regèle s'il échoue encore sur la pro
   assert.equal(casDe(tasklist)[0].etat, "rouge");
 });
 
+test("un dossier de fichiers déjà là au gel se regèle sans planter et reste en place", () => {
+  const { racine, tasklist } = chantier();
+  mkdirSync(join(racine, "captures"));
+  writeFileSync(join(racine, "captures", "entonnoir.png"), "png");
+  avec(tasklist, (lot) => {
+    lot.fichiers.push("captures");
+  });
+  reussi(etat(racine, tasklist, "--gel"));
+  writeFileSync(join(racine, "heures.mjs"), CODE);
+  writeFileSync(join(racine, "heures.test.mjs"), RETOUCHE);
+  assert.match(reussi(etat(racine, tasklist, "--regel", "PAU-1")).stdout, /^PAU-1 refrozen: /m);
+  assert.equal(readFileSync(join(racine, "captures", "entonnoir.png"), "utf8"), "png");
+  assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), CODE);
+});
+
 test("un test assoupli après son gel ne se regèle pas : il passe sur la production d'avant", () => {
   const { racine, tasklist } = chantier();
   reussi(etat(racine, tasklist, "--gel"));

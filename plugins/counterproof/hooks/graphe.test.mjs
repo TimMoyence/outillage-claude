@@ -35,6 +35,11 @@ const fauxGitnexus = (corpsDeLAnalyse = "") => {
     join(outils, "gitnexus"),
     [
       "#!/bin/sh",
+      'if [ "$1" = "cypher" ]; then',
+      '  [ -f .illisible ] && exit 1',
+      '  printf \'{"markdown":"| vides |\\\\n| --- |\\\\n| %s |","row_count":1}\' "$(cat .vides 2>/dev/null || echo 0)"',
+      "  exit 0",
+      "fi",
       `echo "$PWD $*" >> "${appels}"`,
       'if [ "$1" = "analyze" ]; then',
       corpsDeLAnalyse,
@@ -113,6 +118,41 @@ test("un commit arrive pendant l'analyse relance une passe, jusqu'a trois au plu
   rafraichirLIndex(autre, sansFin.env);
   await attendreLaFin(autre);
   assert.equal(sansFin.appels().length, 3);
+});
+
+const rafraichir = async (racine, faux) => {
+  indexer(racine, "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+  const { journal } = rafraichirLIndex(racine, faux.env);
+  await attendreLaFin(racine);
+  return readFileSync(journal, "utf8").trim().split("\n");
+};
+
+test("un index dont des fichiers ont perdu leur chemin se reconstruit une fois avec --force, et le journal le dit", async () => {
+  const racine = depot();
+  writeFileSync(join(racine, ".vides"), "7631");
+  const faux = fauxGitnexus('  case "$*" in *--force*) echo 0 > .vides ;; esac');
+  const journal = await rafraichir(racine, faux);
+  assert.deepEqual(faux.appels(), [`${racine} analyze --index-only --drop-embeddings`, `${racine} analyze --index-only --drop-embeddings --force`]);
+  assert.ok(journal.includes("[counterproof] 7631 files without a path in the graph: rebuilt with --force"), journal.join("\n"));
+  assert.equal(journal.at(-1), "[counterproof] EXIT=0");
+});
+
+test("un index encore vide apres --force ne se relance pas et ne finit jamais sur EXIT=0", async () => {
+  const racine = depot();
+  writeFileSync(join(racine, ".vides"), "12");
+  const faux = fauxGitnexus();
+  const journal = await rafraichir(racine, faux);
+  assert.equal(faux.appels().length, 2);
+  assert.equal(journal.at(-1), "[counterproof] EXIT=corrupt, 12 files without a path in the graph");
+});
+
+test("un graphe que cypher ne lit pas ne se reconstruit pas, et le journal dit qu'il n'est pas verifie", async () => {
+  const racine = depot();
+  writeFileSync(join(racine, ".illisible"), "");
+  const faux = fauxGitnexus();
+  const journal = await rafraichir(racine, faux);
+  assert.equal(faux.appels().length, 1);
+  assert.equal(journal.at(-1), "[counterproof] EXIT=unverified, cypher did not read the graph");
 });
 
 const crochet = (entree, env = process.env) => spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify(entree), encoding: "utf8", env });
