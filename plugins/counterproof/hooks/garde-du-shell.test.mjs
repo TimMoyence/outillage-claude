@@ -361,6 +361,20 @@ test("Stryker ne part que sur demande nommee de l'humain, la ou il est en pause"
   passe(["pnpm --dir apps/web exec stryker run"]);
 });
 
+test("une suite complete hors commit ou push part si l'humain l'a demandee dans la session, et plus des qu'il la retire", () => {
+  const suite = "SUITE_DEMANDE=1 pnpm exec jest --coverage";
+  const accord = "Je t'autorise a lancer la suite complete hors commit ou push pour cette session entière";
+  refuse(["pnpm exec jest --coverage"], /prefix `SUITE_DEMANDE=1`/, { demandes: [accord] });
+  passe([suite], { demandes: [accord, "continue"] });
+  passe([suite], { demandes: ["lance la suite complète"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: ["continue le chantier"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: [] });
+  refuse([suite], /does not ask for the full suite/, { demandes: ["ensuite, lance tout de suite les tests"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: [accord, "ne lance plus la suite complète"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: [accord, "stop, pas de suite complète"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: [accord, "n'utilise plus la suite complète"] });
+});
+
 test("les hooks du depot ne se contournent pas", () => {
   refuse(
     [

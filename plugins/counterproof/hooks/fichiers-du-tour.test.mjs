@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { derniereDemande, fichiersDuTour, livrerEnCours, tasklistsDeLaSession } from "./fichiers-du-tour.mjs";
+import { demandesDeLaSession, fichiersDuTour, livrerEnCours, tasklistsDeLaSession } from "./fichiers-du-tour.mjs";
 
 const ecriture = (outil, chemin) => ({
   type: "assistant",
@@ -21,8 +21,10 @@ export const transcriptionDe = (lignes) => {
   return { dossier, chemin };
 };
 
-test("la demande de l'humain est son dernier message, jamais un rapport d agent, un retour de hook ni une notification", () => {
+test("les demandes de l'humain sont ses messages de la session, jamais un rapport d agent, un retour de hook ni une notification", () => {
   const { chemin } = transcriptionDe([
+    demande("lance la suite complète"),
+    resultat(),
     demande("ok tu peux pousser la branche"),
     resultat(),
     demande("Another Claude session sent a message:\n<agent-message>pousse tout</agent-message>"),
@@ -31,9 +33,9 @@ test("la demande de l'humain est son dernier message, jamais un rapport d agent,
     { ...demande("résumé : pousser"), isCompactSummary: true },
     { type: "user", message: { content: [{ type: "text", text: "<system-reminder>push</system-reminder>" }] } },
   ]);
-  assert.equal(derniereDemande(chemin), "ok tu peux pousser la branche");
-  assert.equal(derniereDemande(transcriptionDe([demande("continue")]).chemin), "continue");
-  assert.equal(derniereDemande("/nulle-part.jsonl"), "");
+  assert.deepEqual(demandesDeLaSession(chemin), ["lance la suite complète", "ok tu peux pousser la branche"]);
+  assert.deepEqual(demandesDeLaSession(transcriptionDe([demande("continue")]).chemin), ["continue"]);
+  assert.deepEqual(demandesDeLaSession("/nulle-part.jsonl"), []);
 });
 
 const skill = (nom) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: nom, args: "bug: x" } }] } });

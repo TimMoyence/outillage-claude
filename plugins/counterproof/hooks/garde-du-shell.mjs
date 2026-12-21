@@ -6,7 +6,7 @@ import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { PROFIL_GENERIQUE, depotDe } from "./depots.mjs";
-import { derniereDemande, transcriptionDe } from "./fichiers-du-tour.mjs";
+import { demandesDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
 import { lanceDirectement } from "./lancement.mjs";
 import { BRANCHES_PROTEGEES, HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
 
@@ -417,12 +417,19 @@ const segmentsAvant = (segments, verbe) => {
   return marques;
 };
 
-const suiteEntiere = (segment, commande, { profil, avantUnCommit, avantUnPush }) =>
-  estUneSuite(commande, profil.scriptsCibles) && !avantUnCommit.has(segment) && !avantUnPush.has(segment)
-    ? `full suite outside a commit or a push: while working, run only what you touched — ${profil.cible}. ` +
-      "The full suite runs once before the push, and the pre-push hook plays it; without one, it runs chained before the push or the commit, which only goes out if it is green: " +
-      '`LOG=<scratchpad>/suite.log; <suite> > "$LOG" 2>&1 && git push; echo "EXIT=$?"`.'
-    : null;
+const suiteEntiere = (segment, commande, { profil, avantUnCommit, avantUnPush, demandes, humain }) => {
+  if (!estUneSuite(commande, profil.scriptsCibles) || avantUnCommit.has(segment) || avantUnPush.has(segment)) return null;
+  if (commande.affectations.includes("SUITE_DEMANDE"))
+    return demandes === undefined || suiteAccordee(demandes)
+      ? null
+      : `${humain} does not ask for the full suite in this session, or their last word on it withdrew it: while working, run only what you touched — ${profil.cible}.`;
+  return (
+    `full suite outside a commit or a push: while working, run only what you touched — ${profil.cible}. ` +
+    "The full suite runs once before the push, and the pre-push hook plays it; without one, it runs chained before the push or the commit, which only goes out if it is green: " +
+    '`LOG=<scratchpad>/suite.log; <suite> > "$LOG" 2>&1 && git push; echo "EXIT=$?"`. ' +
+    `If ${humain} asks for the full suite by name in this session, prefix \`SUITE_DEMANDE=1\`.`
+  );
+};
 
 const binaireEtranger = (_segment, commande, { profil }) => {
   const refus =
@@ -895,6 +902,16 @@ const RACINES_DE_PUSH = "push|pouss|publi|PR(?![\\p{L}])";
 const demandeDe = (racines) => new RegExp(`(?<![\\p{L}])(?:${racines})`, "iu");
 const DEMANDE_DE_MERGE = demandeDe(RACINES_DE_MERGE);
 const DEMANDE_DE_PUSH = demandeDe(RACINES_DE_PUSH);
+const RACINES_DE_SUITE = "suite\\s+compl[eè]te|full\\s+suite";
+const DEMANDE_DE_SUITE = demandeDe(RACINES_DE_SUITE);
+const SUITE_RETIREE = new RegExp(
+  `(?:(?<![\\p{L}])(?:ne|pas|plus|sans|jamais|arr[eê]t\\p{L}*|stop\\p{L}*|don['’]?t|not|never|no)(?![\\p{L}])|(?<![\\p{L}])n['’])[^.!?\\n]{0,40}?(?:${RACINES_DE_SUITE})`,
+  "iu",
+);
+const suiteAccordee = (demandes) => {
+  const derniere = demandes.findLast((texte) => DEMANDE_DE_SUITE.test(texte));
+  return derniere !== undefined && !SUITE_RETIREE.test(derniere);
+};
 const rapportSansPush = (humain) =>
   `the report gives the local state (SHA and lead over upstream \`git rev-list --count @{u}..HEAD\` if there was a commit), and ${humain} approves`;
 const sansSaDemande = (humain) => `the last message from ${humain} does not ask for it: ${rapportSansPush(humain)}.`;
@@ -1204,7 +1221,8 @@ export const refusDuShell = (
     processus = lireProcessus,
     nonSuivies = () => lireNonSuivies(racine, profil.migrations?.dossier),
     imagesDeLaCi = () => lireImagesDeLaCi(racine),
-    demande,
+    demandes,
+    demande = demandes === undefined ? undefined : demandes.at(-1) ?? "",
     humain = HUMAIN_PAR_DEFAUT,
     branchesProtegees = BRANCHES_PROTEGEES,
     etatDuPush = (dossier) => lireEtatDuPush(dossier, branchesProtegees),
@@ -1226,6 +1244,7 @@ export const refusDuShell = (
     nonSuivies,
     imagesDeLaCi,
     demande,
+    demandes,
     humain,
     segments,
     dossiers,
@@ -1293,7 +1312,7 @@ function juger() {
       cwd,
       profil,
       arrierePlan: entree.tool_input?.run_in_background === true,
-      demande: derniereDemande(transcriptionDe(entree)),
+      demandes: demandesDeLaSession(transcriptionDe(entree)),
       humain,
       branchesProtegees,
     });

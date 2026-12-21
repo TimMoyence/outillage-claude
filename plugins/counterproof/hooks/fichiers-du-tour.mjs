@@ -68,15 +68,11 @@ export const livrerEnCours = (transcription) => {
   return ouvert;
 };
 
-export const derniereDemande = (transcription) => {
-  let demande = "";
-  for (const ligne of lignesDe(transcription, (brut) => brut.includes('"type":"user"'))) {
-    if (!ouvreUnTour(ligne)) continue;
-    const texte = texteDe(ligne.message?.content).trim();
-    if (texte !== "" && !PAS_DE_L_HUMAIN.test(texte)) demande = texte;
-  }
-  return demande;
-};
+export const demandesDeLaSession = (transcription) =>
+  lignesDe(transcription, (brut) => brut.includes('"type":"user"'))
+    .filter(ouvreUnTour)
+    .map((ligne) => texteDe(ligne.message?.content).trim())
+    .filter((texte) => texte !== "" && !PAS_DE_L_HUMAIN.test(texte));
 
 const TASKLIST = /[^\s"'`=]+\.tasklist\.json/g;
 const JUGE = "etat-du-lot.mjs";
