@@ -421,8 +421,15 @@ const poser = (racine, fichier, contenu) => {
   writeFileSync(join(racine, fichier), contenu);
 };
 
-const jouerSurLAvant = (tasklist, racine, cmd, id, avant) => {
-  const fichiers = Object.entries(avant).map(([fichier, empreinte]) => ({ fichier, avant: contenuRange(tasklist, empreinte), code: contenuActuel(racine, fichier) }));
+const teteDeSonDepot = (racine, fichier) => {
+  const dossier = dirname(join(racine, fichier));
+  if (spawnSync("git", ["-C", dossier, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).stdout?.trim() !== "true") return undefined;
+  const lecture = spawnSync("git", ["-C", dossier, "show", `HEAD:./${basename(fichier)}`]);
+  return lecture.status === 0 ? lecture.stdout : null;
+};
+
+const jouerSurLAvant = (racine, cmd, id, anciens) => {
+  const fichiers = anciens.map(({ fichier, avant }) => ({ fichier, avant, code: contenuActuel(racine, fichier) }));
   const ecrases = [];
   try {
     for (const { fichier, avant } of fichiers) poser(racine, fichier, avant);
@@ -444,18 +451,20 @@ const regeler = (tasklist, [id], racine) => {
     const vuDuCas = vu.cas[cas.id];
     if (!vuDuCas?.gel) return { ligne: `${cas.id} was never frozen: freeze it with --gel`, code: 2 };
     const cmd = commandeDu(liste, cas);
-    const passage = jouerSurLAvant(tasklist, racine, cmd, cas.id, vuDuCas.avant);
+    const tardifs = (lot.fichiers ?? []).filter((fichier) => !Object.hasOwn(vuDuCas.avant, fichier));
+    const aLaTete = new Map(tardifs.filter((fichier) => !testsDuCas(cas).includes(fichier)).map((fichier) => [fichier, teteDeSonDepot(racine, fichier)]).filter(([, avant]) => avant !== undefined));
+    const anciens = [...Object.entries(vuDuCas.avant).map(([fichier, empreinte]) => ({ fichier, avant: contenuRange(tasklist, empreinte) })), ...[...aLaTete].map(([fichier, avant]) => ({ fichier, avant }))];
+    const passage = jouerSurLAvant(racine, cmd, cas.id, anciens);
     if (passage.ecrases.length > 0)
       return { ligne: `${cas.id} not refrozen: ${passage.ecrases.join(", ")} changed during the replay and stayed as found: re-read it, then merge the case's code back`, code: 2 };
     const verdict = verdictDuJeu(lot.mode, passage, (ecart) => `${cas.id} not refrozen: ${cmd} ${ecart}`);
     if (verdict.refus) return { ligne: verdict.refus, code: verdict.code };
-    const tardifs = (lot.fichiers ?? []).filter((fichier) => !Object.hasOwn(vuDuCas.avant, fichier));
     vu.cas[cas.id] = { ...vuDuCas, cmd, sha_test: empreinteDuFichier(racine, cheminDe(cas.test)), gel: { exit: passage.exit, cause: verdict.cause, regel: true }, vert: undefined };
     cas.etat = etatAuGel(lot);
     return {
       ligne: [
         `${cas.id} refrozen: ${cmd} → EXIT=${passage.exit}${verdict.rouge} on the production before the code (log ${passage.journal}): --vert once the code is back`,
-        ...tardifs.map((fichier) => `${fichier} joined fichiers after the freeze: replayed as it is now`),
+        ...tardifs.map((fichier) => `${fichier} joined fichiers after the freeze: ${aLaTete.has(fichier) ? "replayed from HEAD of its repository" : "replayed as it is now"}`),
       ].join("\n"),
       code: 0,
     };
