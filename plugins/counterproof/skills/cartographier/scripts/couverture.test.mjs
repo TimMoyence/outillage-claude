@@ -80,6 +80,15 @@ test("un cas n'est couvert que par un test e2e réel dont le titre porte son ide
   assert.doesNotMatch(griefs, /^CAS-00[123] /m);
 });
 
+test("un test Python porte son cas dans son nom, et le numéro d'un autre cas ne compte pas", () => {
+  const racine = depot();
+  writeFileSync(join(racine, "test_paie.py"), "def test_cas_0101_le_salaire_est_verse():\n    pass\n");
+  const cas = (id) => ({ ...carte().cas[0], id, e2e: "test_paie.py :: test_cas_0101_le_salaire_est_verse" });
+  const griefs = (id) => griefsDeLaCarte({ ...carte(), cas: [...carte().cas, cas(id)] }, racine).join("\n");
+  assert.doesNotMatch(griefs("CAS-0101"), /CAS-0101/);
+  assert.match(griefs("CAS-010"), /CAS-010: the title "test_cas_0101_le_salaire_est_verse" does not carry CAS-010/);
+});
+
 test("un cas qui nomme un rôle, un écran, un geste ou un attendu inconnu est refusé", () => {
   const racine = depot();
   const document = carte();
