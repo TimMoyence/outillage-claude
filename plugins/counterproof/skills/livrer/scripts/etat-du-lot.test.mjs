@@ -524,6 +524,22 @@ test("un chemin de fichiers absent au gel puis devenu dossier se juge comme abse
   assert.deepEqual(griefs({ racine, tasklist }), PRET);
 });
 
+test("le regel laisse en place un dossier nommé dans fichiers, sans planter", () => {
+  const { racine, tasklist } = chantier();
+  mkdirSync(join(racine, "migrations"));
+  writeFileSync(join(racine, "migrations", "0001.sql"), "create");
+  avec(tasklist, (lot) => {
+    lot.fichiers.push("migrations/");
+  });
+  reussi(etat(racine, tasklist, "--gel"));
+  writeFileSync(join(racine, "heures.mjs"), CODE);
+  reussi(etat(racine, tasklist, "--vert"));
+  writeFileSync(join(racine, "heures.test.mjs"), RETOUCHE);
+  assert.match(reussi(etat(racine, tasklist, "--regel", "PAU-1")).stdout, /^PAU-1 refrozen: /m);
+  assert.equal(readFileSync(join(racine, "migrations", "0001.sql"), "utf8"), "create");
+  assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), CODE);
+});
+
 test("le code qui bouge après le vert ou le CLEAR rend le lot non livrable jusqu'au --vert et au breaker sur le delta", () => {
   const { racine, tasklist } = vertEtClear();
   writeFileSync(join(racine, "heures.mjs"), "export const heures = () => 4 + 4;\n");

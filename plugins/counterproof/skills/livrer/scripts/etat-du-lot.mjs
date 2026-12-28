@@ -416,7 +416,7 @@ const contenuActuel = (racine, fichier) => (estUnFichier(join(racine, fichier)) 
 const memeContenu = (a, b) => (a === null || b === null ? a === b : a.equals(b));
 
 const poser = (racine, fichier, contenu) => {
-  if (contenu === null) return rmSync(join(racine, fichier), { force: true });
+  if (contenu === null) return estUnFichier(join(racine, fichier)) ? rmSync(join(racine, fichier)) : undefined;
   mkdirSync(dirname(join(racine, fichier)), { recursive: true });
   writeFileSync(join(racine, fichier), contenu);
 };
