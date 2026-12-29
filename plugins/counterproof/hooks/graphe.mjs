@@ -10,7 +10,7 @@ import { depotDe } from "./depots.mjs";
 import { lanceDirectement } from "./lancement.mjs";
 
 const PASSES_AU_PLUS = 3;
-const ANALYSE = ["analyze", "--index-only", "--drop-embeddings"];
+const ANALYSE = ["analyze", "--index-only", "--drop-embeddings", "--force"];
 const IDENTIFIANT = /^[A-Za-z_$][\w$]{2,}$/;
 const FORME_DE_CODE = /[a-z][A-Z]|[A-Za-z]_[A-Za-z]/;
 const OPTIONS_A_VALEUR = new Set(["-A", "-B", "-C", "-m", "-f", "--max-depth", "--max-count", "--threads", "--open-files-in-pager"]);
