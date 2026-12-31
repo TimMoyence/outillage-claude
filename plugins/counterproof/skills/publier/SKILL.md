@@ -19,7 +19,7 @@ The graph first: fresh index (the graph line of the session context; when behind
 ## 2. Commit, push, open the PR
 
 - livrer has already committed each delivered task list. What remains uncommitted goes out one commit per batch, under the pre-commit hook, naming its paths and the neighbour's pieces it carries.
-- The full suite runs once, before the push: the pre-push hook plays it, otherwise it is chained in front of the push. A working branch is pushed once it passes, and its PR opened. A protected branch (`main`, `production`, `pre-production`, `formation`, origin's default branch, the settings' `branchesProtegees`) is pushed with `PUSH_DEMANDE=1`, and a merge goes out, only if the human's last message orders it; otherwise the report gives the SHA and the lead over upstream.
+- The full suite runs once, before the push: the pre-push hook plays it, otherwise it is chained in front of the push. A working branch is pushed once it passes, and its PR opened. A protected branch (`main`, `production`, `pre-production`, `formation`, origin's default branch, the settings' `branchesProtegees`) is pushed with `PUSH_DEMANDE=1`, and a merge goes out, only if the human's last message orders it (a merge also on their answer to a question that names the PR); otherwise the report gives the SHA and the lead over upstream.
 - The PR description takes up the inventory of point 3, with its evidence.
 
 ## 3. 100 % inventory

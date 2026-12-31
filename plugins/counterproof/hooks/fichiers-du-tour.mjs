@@ -68,11 +68,22 @@ export const livrerEnCours = (transcription) => {
   return ouvert;
 };
 
-export const demandesDeLaSession = (transcription) =>
-  lignesDe(transcription, (brut) => brut.includes('"type":"user"'))
-    .filter(ouvreUnTour)
-    .map((ligne) => texteDe(ligne.message?.content).trim())
-    .filter((texte) => texte !== "" && !PAS_DE_L_HUMAIN.test(texte));
+const demandeDeLHumain = (ligne) => {
+  const texte = ouvreUnTour(ligne) ? texteDe(ligne.message?.content).trim() : "";
+  return PAS_DE_L_HUMAIN.test(texte) ? "" : texte;
+};
+
+const lignesDeLHumain = (transcription) => lignesDe(transcription, (brut) => brut.includes('"type":"user"'));
+
+export const demandesDeLaSession = (transcription) => lignesDeLHumain(transcription).map(demandeDeLHumain).filter(Boolean);
+
+export const reponsesDepuisLaDemande = (transcription) => {
+  const lignes = lignesDeLHumain(transcription);
+  return lignes
+    .slice(lignes.findLastIndex((ligne) => demandeDeLHumain(ligne) !== "") + 1)
+    .flatMap((ligne) => (ligne.type === "user" ? Object.entries(ligne.toolUseResult?.answers ?? {}) : []))
+    .map(([question, reponse]) => ({ question, reponse: String(reponse) }));
+};
 
 const TASKLIST = /[^\s"'`=]+\.tasklist\.json/g;
 const JUGE = "etat-du-lot.mjs";

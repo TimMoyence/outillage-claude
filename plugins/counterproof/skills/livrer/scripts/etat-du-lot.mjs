@@ -171,11 +171,37 @@ const griefsDesSpecs = (lot, racine, tasklist, vu) => {
   });
 };
 
+const ECRAN = /\.(?:vue|svelte|tsx|jsx|css|scss|sass|less|html)$|\.component\.ts$/;
+const FORMATS = ["telephone", "ordinateur"];
+const SIGNATURES = ["89504e47", "ffd8ff"];
+const estUneImage = (chemin) => estUnFichier(chemin) && SIGNATURES.some((signature) => readFileSync(chemin).subarray(0, 4).toString("hex").startsWith(signature));
+
+export const griefsDesCaptures = (lot, racine) => {
+  const ecrans = (lot.fichiers ?? []).filter((fichier) => ECRAN.test(fichier) && estUnFichier(join(racine, fichier)));
+  if (ecrans.length === 0) return [];
+  const dateDe = (chemin) => statSync(resolve(racine, chemin)).mtimeMs;
+  const dernier = ecrans.toSorted((a, b) => dateDe(a) - dateDe(b)).at(-1);
+  const captures = FORMATS.flatMap((format) => lot.captures?.[format] ?? []);
+  const absents = FORMATS.filter((format) => !lot.captures?.[format]?.length).map((format) => `captures.${format}`);
+  return [
+    ...(absents.length > 0 ? [`the lot changes a screen without ${absents.join(" nor ")}: play its journey in the browser at 375 and 1,280 px, look at each capture, then list its path`] : []),
+    ...captures.flatMap((capture) =>
+      !estUneImage(resolve(racine, capture))
+        ? [`${capture} is not an image`]
+        : dateDe(capture) < dateDe(dernier)
+          ? [`${capture} is older than ${dernier}: capture the final screen`]
+          : [],
+    ),
+    ...doublons(captures).map((capture) => `${capture}: the same capture cannot prove both formats`),
+  ];
+};
+
 const griefsDeLaFin = (lot, racine, vu) => {
   const manquants = AUDIT.filter((champ) => !lot.audit?.[champ]);
   const empreinte = empreinteDuLot(lot, racine);
   return [
     ...(manquants.length === 0 ? [] : [`incomplete audit: ${manquants.join(", ")}`]),
+    ...griefsDesCaptures(lot, racine),
     ...(vu.vert?.empreinte === empreinte ? [] : ["the batch moved since the judge saw every case green: --vert"]),
     ...(!critiqueClose(vu.breaker, PLAFOND_DU_LOT)
       ? ["breaker without CLEAR on the final state, nor the human's arbitration"]

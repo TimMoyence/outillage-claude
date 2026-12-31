@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { lstatSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { PROFIL_GENERIQUE, depotDe } from "./depots.mjs";
-import { demandesDeLaSession, transcriptionDe } from "./fichiers-du-tour.mjs";
+import { demandesDeLaSession, reponsesDepuisLaDemande, transcriptionDe } from "./fichiers-du-tour.mjs";
 import { lanceDirectement } from "./lancement.mjs";
 import { BRANCHES_PROTEGEES, HUMAIN_PAR_DEFAUT, reglagesDe } from "./reglages.mjs";
 
@@ -227,6 +227,7 @@ const ENVELOPPES = new Map([
   ["time", { aValeur: new Set(["-o", "--output", "-f", "--format"]), positionnels: 0 }],
   ["timeout", { aValeur: new Set(["-s", "--signal", "-k", "--kill-after"]), positionnels: 1 }],
   ["gtimeout", { aValeur: new Set(["-s", "--signal", "-k", "--kill-after"]), positionnels: 1 }],
+  ["lockf", { aValeur: new Set(["-t"]), positionnels: 1 }],
 ]);
 const REDIRECTION = /^(\d*|&)(>>?|<)/;
 const OPERATEUR_DE_REDIRECTION = /^(\d*|&)(>>?|<)&?$/;
@@ -252,7 +253,8 @@ const lireCommande = (entree) => {
     suite += enveloppe.positionnels;
     if (suite < mots.length) {
       const interne = lireCommande(mots.slice(suite));
-      return { ...interne, affectations: [...affectations, ...interne.affectations] };
+      const verrou = nomNu(mots[rang].valeur) === "lockf" ? mots[suite - 1].valeur : interne.verrou;
+      return { ...interne, verrou, affectations: [...affectations, ...interne.affectations] };
     }
   }
   const args = [];
@@ -929,14 +931,28 @@ const valideParLHumain = (prefixe, motif, nie) => (commande, { demande }) => {
   return demande === undefined || (motif.test(demande) && !nie.test(demande));
 };
 
+const FUSION_CHOISIE = new RegExp(`^\\s*(?:(?:oui|yes|ok|go)[\\s,:]+)?(?:${RACINES_DE_MERGE})`, "iu");
+const FUSION_REMISE = /plus tard|later|apr[eè]s|after/iu;
+const numerosDe = (texte) => texte.match(/\d+/g) ?? [];
+
+const fusionAcceptee = ({ valeurs, affectations }, reponses) => {
+  const numero = /(?:^|\/pull\/)(\d+)$/.exec(valeurs[2] ?? "")?.[1];
+  if (numero === undefined || !affectations.includes("MERGE_DEMANDE")) return false;
+  return reponses.some(({ question, reponse }) => {
+    const nommes = numerosDe(reponse);
+    return FUSION_CHOISIE.test(reponse) && !FUSION_REMISE.test(reponse) && !MERGE_NIE.test(reponse) && (nommes.length > 0 ? nommes : numerosDe(question)).includes(numero);
+  });
+};
+
 const fusion = (_segment, commande, contexte) => {
   if (commande.nom !== "gh" || commande.valeurs[0] !== "pr" || commande.valeurs[1] !== "merge") return null;
   if (commande.valeurs.includes("--admin")) return "`--admin` never: it bypasses the protected branch's ruleset. The merge goes through the required checks.";
-  if (valideParLHumain("MERGE_DEMANDE", DEMANDE_DE_MERGE, MERGE_NIE)(commande, contexte)) return null;
+  if (valideParLHumain("MERGE_DEMANDE", DEMANDE_DE_MERGE, MERGE_NIE)(commande, contexte) || fusionAcceptee(commande, contexte.reponses)) return null;
   const { humain } = contexte;
+  const parQuestion = "Or ask through AskUserQuestion, with the PR number in the question and an option that starts with the merge itself (« Fusionner la PR 12 »), then `gh pr merge 12`.";
   return commande.affectations.includes("MERGE_DEMANDE")
-    ? `merge refused, ${sansSaDemande(humain)}`
-    : `a merge goes out only on an explicit request from ${humain}, in their last message: then prefix \`MERGE_DEMANDE=1\`, never \`--admin\`. Otherwise ${rapportSansPush(humain)}.`;
+    ? `merge refused, ${sansSaDemande(humain)} ${parQuestion}`
+    : `a merge goes out only on an explicit request from ${humain}, in their last message: then prefix \`MERGE_DEMANDE=1\`, never \`--admin\`. ${parQuestion} Otherwise ${rapportSansPush(humain)}.`;
 };
 
 const brancheDe = (reference) => reference.replace(/^[^/]+\//, "");
@@ -1010,6 +1026,18 @@ const poussee = (_segment, commande, contexte) => {
     "this repository has no pre-push hook: the full suite runs chained before the push, and the push only goes out if it is green: " +
     '`LOG=<scratchpad>/suite.log; <full suite> > "$LOG" 2>&1 && git push <remote> <branch>; echo "EXIT=$?"`.'
   );
+};
+
+const verificationParMake = ({ nom, valeurs }) =>
+  nom === "make" && valeurs.some((cible) => /^(?:verifier|test|check|e2e|parcours)(?:[-:]|$)/.test(cible)) && !valeurs.some((mot) => mot.includes("="));
+
+const suiteSansVerrou = (_segment, commande, { verrouDesSuites, profil, etatDuPush, cwd }) => {
+  if (verrouDesSuites === null || commande.verrou === verrouDesSuites) return null;
+  const parLeGestionnaire = testDuGestionnaire(commande) && commande.valeurs.length <= 2 && !profil.scriptsCibles.includes(commande.valeurs[1]);
+  const lourde = estUneSuite(commande, profil.scriptsCibles) || parLeGestionnaire || verificationParMake(commande) || (lireGit(commande)?.verbe === "push" && etatDuPush(cwd).prePush);
+  return lourde
+    ? `one full suite at a time on this machine, whatever the project: prefix it with the lock, \`lockf -k ${verrouDesSuites} <suite, or git push when the pre-push plays it>\`. It waits for its turn; when the wait may exceed 600 s, run it in the background.`
+    : null;
 };
 
 const DOCKER_A_VALEUR = new Set(["-t", "--time", "-s", "--signal"]);
@@ -1138,6 +1166,7 @@ const REGLES_DU_SEGMENT = [
   environnementDeLaBase,
   migrationsHorsIndex,
   passageConcurrent,
+  suiteSansVerrou,
 ];
 
 const EDITION =
@@ -1149,11 +1178,29 @@ const editeSurPlace = ({ nom, valeurs }) =>
   (nom === "perl" && valeurs.some((valeur) => /^-[a-zA-Z]*i/.test(valeur))) ||
   (["awk", "gawk"].includes(nom) && valeurs.includes("inplace"));
 
-const CORPS_DE_HEREDOC = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2(?=\n|$|\))/g;
+const CORPS_DE_HEREDOC = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n([\s\S]*?)\n[ \t]*\2(?=\n|$|\))/g;
 
 const sansCorpsDeHeredoc = (commande) => commande.replace(CORPS_DE_HEREDOC, "<<$1$2$1$3");
 
 const INTERPRETES = new Set(["python", "python3", "node", "bash", "sh", "zsh", "perl", "ruby", "deno", "bun", "tsx", "ts-node"]);
+const INTERPRETES_LISIBLES = new Set(["python", "python3", "node"]);
+const EFFETS_D_UN_SCRIPT = [
+  /(?<!std(?:out|err)\.)\bwrite\w*|\bcreateWriteStream\b|\bappendFile|\bextract(?:all)?\(|\bdump\(|\bfile=|\bsave\w*\(|\bto_(?:csv|excel|json|parquet)\b|\bscreenshot\b/,
+  /\bopen\([^\n]*["'][rbt]*[wax+][rbt+]*["']/,
+  /\b(?:unlink|rmdir|rmtree|rm|cp|mkdir|rename|copyFile|truncate|touch|chmod|chown|symlink|link)(?:Sync|_to)?\(|\bos\.(?:remove|replace|rename|makedirs|system|popen|exec|spawn|kill)|\bfrom\s+os\s+import\b|\bPath\([^\n]*\)\.replace\(|\bprocess\.kill\b|\bshutil\b/,
+  /\bsubprocess\b|\bchild_process\b|\bspawn\w*\(|(?<!\.)\b(?:exec\w*|eval|compile)\(|\b__import__\b|\bimportlib\b|\bgetattr\b|\bctypes\b/,
+  /\b(?:requests|urllib|httpx?|https|socket|axios|psycopg\w*|sqlite3|pg)\b(?!:)|\bfetch\(|\.(?:post|put|patch|delete|connect|execute)\(/,
+];
+
+const heredocEnLecture = (brute, masque, interpretes) => {
+  const corps = [...brute.matchAll(CORPS_DE_HEREDOC)];
+  const ouverts = masque.match(/(?<!<)<<(?!<)/g) ?? [];
+  return (
+    corps.length === ouverts.length &&
+    interpretes.every((nom) => INTERPRETES_LISIBLES.has(nom)) &&
+    corps.every(([, guillemet, , , texte]) => guillemet !== "" && !EFFETS_D_UN_SCRIPT.some((effet) => effet.test(texte)))
+  );
+};
 
 const redirectionDesPieces = (commande, { masque, corps }, ou) =>
   corps.reduce(
@@ -1164,8 +1211,9 @@ const redirectionDesPieces = (commande, { masque, corps }, ou) =>
 const refusGlobal = (commande, lecture, segments, ou) => {
   if (lecture.ambigu !== null) return lecture.ambigu;
   const heredoc = segments.some((segment) => /(^|[^<])<<(?!<)/.test(masquer(segment.texte)));
-  if (heredoc && segments.some((segment) => INTERPRETES.has(lireCommande(segment.mots).nom)))
-    return `heredoc feeding an interpreter. ${EDITION}`;
+  const interpretes = segments.map((segment) => lireCommande(segment.mots).nom).filter((nom) => INTERPRETES.has(nom));
+  if (heredoc && interpretes.length > 0 && !heredocEnLecture(ou.brute, lecture.masque, interpretes))
+    return `heredoc feeding an interpreter. ${EDITION} A quoted heredoc (\`<<'E'\`) fed to python or node passes when it only reads: no write, no process, no network.`;
   if (segments.some((segment) => editeSurPlace(lireCommande(segment.mots)))) return EDITION;
   if (ou.profil.baseParSession && /DATABASE_URL=["']?postgres(ql)?:\/\//.test(commande))
     return "never a typed database URL: the session database goes by its explicit `POSTGRES_*` components.";
@@ -1223,6 +1271,8 @@ export const refusDuShell = (
     imagesDeLaCi = () => lireImagesDeLaCi(racine),
     demandes,
     demande = demandes === undefined ? undefined : demandes.at(-1) ?? "",
+    reponses = [],
+    verrouDesSuites = null,
     humain = HUMAIN_PAR_DEFAUT,
     branchesProtegees = BRANCHES_PROTEGEES,
     etatDuPush = (dossier) => lireEtatDuPush(dossier, branchesProtegees),
@@ -1233,7 +1283,7 @@ export const refusDuShell = (
   const segments = avecLesAppels(segmentsDe(commande, lecture));
   const ici = dossierDeLaCommande(commande, cwd);
   const global =
-    refusGlobal(commande, lecture, segments, { racine, cwd: ici, profil }) ?? (arrierePlan && profil.arrierePlanBorne ? arrierePlanInutile(segments) : null);
+    refusGlobal(commande, lecture, segments, { racine, cwd: ici, profil, brute }) ?? (arrierePlan && profil.arrierePlanBorne ? arrierePlanInutile(segments) : null);
   if (global) return global;
   const dossiers = dossiersDesSegments(segments, cwd);
   const contexte = {
@@ -1245,6 +1295,8 @@ export const refusDuShell = (
     imagesDeLaCi,
     demande,
     demandes,
+    reponses,
+    verrouDesSuites,
     humain,
     segments,
     dossiers,
@@ -1299,6 +1351,8 @@ export const ecritureDuShell = (commande) => {
   return null;
 };
 
+const VERROU_DES_SUITES = "/tmp/counterproof.suites.lock";
+
 function juger() {
   try {
     const entree = JSON.parse(readFileSync(0, "utf8"));
@@ -1313,6 +1367,8 @@ function juger() {
       profil,
       arrierePlan: entree.tool_input?.run_in_background === true,
       demandes: demandesDeLaSession(transcriptionDe(entree)),
+      reponses: reponsesDepuisLaDemande(transcriptionDe(entree)),
+      verrouDesSuites: existsSync("/usr/bin/lockf") ? VERROU_DES_SUITES : null,
       humain,
       branchesProtegees,
     });

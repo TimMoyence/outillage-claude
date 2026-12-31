@@ -5,7 +5,7 @@ Once per lot, when `ETAT --vert` has seen every case of the open lot green, and 
 ## 1. Targeted tests and completeness
 
 - The batch's tests, those linked to the production files, those that mock a module whose export changed, the e2e of the routes whose adapter moved, and the **inventories** of `.claude/livrer.md`. Run them in parallel with the audit reads, not one after the other.
-- A batch that changes a screen: its journey played in the browser on the batch's code, at 375 and 1,280 px, each state the contract names captured and looked at before the report (overlap, cut text, element out of the frame, empty area, contrast); each defect seen becomes a case. A green test does not say a screen reads well.
+- A batch that changes a screen: its journey played in the browser on the batch's code, at 375 and 1,280 px, each state the contract names captured and looked at before the report (overlap, cut text, element out of the frame, empty area, contrast); each defect seen becomes a case. A green test does not say a screen reads well. The captures' paths go in the lot, next to `audit`: `"captures": { "telephone": ["<375 px>.png"], "ordinateur": ["<1,280 px>.png"] }`, saved in the scratchpad. The judge refuses the lot without both, or with a capture older than the last edit of its screens.
 - Lint and typecheck of every file of the batch, tests included, with the repository's commands: the pre-commit replays them, and a fix after the breaker's verdict reruns the breaker.
 - `git status --short` checked against `fichiers`, `specs` and the cases' tests: each modified file is listed, each listed file is touched or the case says why.
 - One `impact` on each modified exported symbol, compared with the map.

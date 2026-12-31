@@ -130,7 +130,7 @@ test("une ecriture de fichier par le shell est refusee", () => {
     /file modification through the shell/,
   );
   refuse(
-    ["python3 - <<EOF\nprint(1)\nEOF", "node <<'EOF'\nx\nEOF", "bash -s <<EOF\nrm a\nEOF", "cat <<'EOF' | python3\nprint(1)\nEOF"],
+    ["python3 - <<EOF\nprint(1)\nEOF", "node <<'EOF'\nfs.writeFileSync('a', 'x')\nEOF", "bash -s <<EOF\nrm a\nEOF", "cat <<'EOF' | python3\nopen('a', 'w')\nEOF"],
     /heredoc feeding an interpreter/,
   );
   refuse(["cat > a.ts <<'EOF'\nx\nEOF", "echo x > apps/api/src/a.ts", 'echo x > "$LOG"', `echo x > ${SCRATCHPAD}/../../../../../depot/a.ts`], /redirection/);
