@@ -31,6 +31,10 @@ const empreinteDuFichier = (racine, chemin) => {
 };
 
 const testsDuCas = (cas) => [cheminDe(cas.test), cheminDe(cas.proprietes)].filter(Boolean);
+const refusDuTestAbsent = (racine, cas, constat) => {
+  const absent = testsDuCas(cas).find((fichier) => !estUnFichier(join(racine, fichier)));
+  return absent === undefined ? null : { ligne: `${cas.id} ${constat}: its test file ${absent} does not exist, write it first`, code: 2 };
+};
 const testsDuLot = (lot) => [...(lot.specs ?? []), ...(lot.cas ?? []).flatMap(testsDuCas)];
 const cheminsDuLot = (lot) => [...new Set([...(lot.fichiers ?? []), ...testsDuLot(lot)])].sort();
 
@@ -369,6 +373,8 @@ const geler = (tasklist, ids, racine) => {
     if (vu.cas[cas.id]?.gel) return { ligne: `${cas.id} already frozen: a test touched since goes through --regel ${cas.id}`, code: 0 };
     const cmd = commandeDu(liste, cas);
     if (!cmd) return { ligne: `${cas.id}: the freeze plays a command: give the task list a cmd with {test}, or the case its own cmd`, code: 2 };
+    const refus = refusDuTestAbsent(racine, cas, "not frozen");
+    if (refus) return refus;
     const passage = jouer(racine, cmd, cas.id);
     const verdict = verdictDuJeu(lot.mode, passage, (ecart) => `${cas.id} not frozen: ${cmd} ${ecart}`);
     if (verdict.refus) return { ligne: verdict.refus, code: verdict.code };
@@ -450,6 +456,8 @@ const regeler = (tasklist, [id], racine) => {
   const { liste, lot, etat, vu, lignes, code } = parCas(tasklist, [id], racine, (liste, lot, cas, vu) => {
     const vuDuCas = vu.cas[cas.id];
     if (!vuDuCas?.gel) return { ligne: `${cas.id} was never frozen: freeze it with --gel`, code: 2 };
+    const refus = refusDuTestAbsent(racine, cas, "not refrozen");
+    if (refus) return refus;
     const cmd = commandeDu(liste, cas);
     const tardifs = (lot.fichiers ?? []).filter((fichier) => !Object.hasOwn(vuDuCas.avant, fichier));
     const aLaTete = new Map(tardifs.filter((fichier) => !testsDuCas(cas).includes(fichier)).map((fichier) => [fichier, teteDeSonDepot(racine, fichier)]).filter(([, avant]) => avant !== undefined));
