@@ -75,7 +75,7 @@ The task list stays readable: the judge keeps its fingerprints and logs apart, i
 
 ## Rules and settings
 
-The ten working rules live in [`plugins/counterproof/rules.md`](plugins/counterproof/rules.md) and are injected at session start. Your own `CLAUDE.md` overrides them where it says otherwise. Claude answers in your language; the skills and the guards' messages are in English.
+The eleven working rules live in [`plugins/counterproof/rules.md`](plugins/counterproof/rules.md) and are injected at session start. Your own `CLAUDE.md` overrides them where it says otherwise. Claude answers in your language; the skills and the guards' messages are in English.
 
 How to write a request for `livrer`, and without it, with the evidence behind each line: [`PROMPTER.md`](PROMPTER.md) (in French).
 

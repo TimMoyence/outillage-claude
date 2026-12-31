@@ -11,7 +11,9 @@ Read in full, for the area touched, the code, its tests and the judges the `CLAU
 
 The contract is the task list itself: `objectif` (the goal in one sentence), `fini_quand` (the end criterion), and the `cas`. Each case is a **rule** that is observable, decidable, testable, written in the screen's vocabulary, with its examples `input → exact output` and its counterexamples `input → what must never come out`. Its `id` carries the product reference, which the test title keeps: `it("DEC-018 · clearing a filled field means zero", ...)`.
 
-- What can be derived is not entered: look for the source that derives it. A state the product must not allow is **locked** (schema, constraint), not migrated; a migration invents no value.
+- What can be derived is neither entered nor stored: look for the source that derives it; the server computes it on read and the screen displays it; what only the screen knows (a filter, an open panel) is a computed value, never a watcher that copies. When a measurement requires storing it, the database derives it (a generated column or a view). A frozen copy of a past fact (price paid, invoice, consent) is history, not a duplicate: nothing updates it.
+- A state the product must not allow is **locked** in the database (unique, check, foreign key), not migrated; a form validation alone protects neither an import nor two writes at once. A migration invents no value.
+- Every personal data item the batch stores has a purpose, a duration and the automatic purge that applies it, or the legal obligation that keeps it. A duration nothing settles is a question for the human.
 - `cadrage.risques` (`MONEY`, `TENANT`, `AUDIT`, `SECURITY`, `PERSISTENCE`, `EXTERNAL`): each one is proven or refuted by `file:line`; one that nothing refutes goes into the `risques` of the case that carries it. A route, a resource or a file that is read carries at least `SECURITY`.
 
 ## Feature and bug: hard barrier
@@ -27,7 +29,8 @@ The notes the human adds to an answer are part of the answer and override the ch
 Before the critique, check yourself the invariants it attacks:
 
 - every input changes a number, a refusal or a visible move (a break that changes no hour is a contract defect);
-- nothing derivable is entered;
+- nothing derivable is entered or stored;
+- each personal data item stored has its purpose, its duration and its purge, or its legal obligation;
 - a setting exists in one place only;
 - one fact is named by a single word across the whole product;
 - no screen dimension is fixed in `px`;

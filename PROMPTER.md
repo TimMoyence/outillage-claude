@@ -64,7 +64,7 @@ Je valide ce contrat : 9h–12h puis 14h–19h vend 8 h ; une journée sans paus
 ```text
 /counterproof:livrer refactor: <zone> — <ce qui change dans le code>.
 Ce code est le tien, sa conception t'appartient.             ← 14
-Fini quand : <une mesure : une seule fonction, aucun doublon de forme, dossier sous n entrées>.   ← 2
+Fini quand : <une mesure : une seule fonction, aucun doublon de la même règle, dossier sous n entrées>.   ← 2
 ```
 
 Exemple :
