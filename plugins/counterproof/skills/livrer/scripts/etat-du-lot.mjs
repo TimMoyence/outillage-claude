@@ -31,6 +31,10 @@ const empreinteDuFichier = (racine, chemin) => {
 };
 
 const testsDuCas = (cas) => [cheminDe(cas.test), cheminDe(cas.proprietes)].filter(Boolean);
+const empreinteDesTests = (racine, cas) =>
+  testsDuCas(cas)
+    .map((fichier) => empreinteDuFichier(racine, fichier))
+    .join("+");
 const refusDuTestAbsent = (racine, cas, constat) => {
   const absent = testsDuCas(cas).find((fichier) => !estUnFichier(join(racine, fichier)));
   return absent === undefined ? null : { ligne: `${cas.id} ${constat}: its test file ${absent} does not exist, write it first`, code: 2 };
@@ -144,7 +148,7 @@ const griefsDuCas = (liste, lot, cas, racine, vu) => {
   if (!vuDuCas?.gel) return [`${cas.id} not frozen: --gel`];
   return [
     ...(vuDuCas.vert ? [] : [`${cas.id} ${etatAuGel(lot)}: the code, then --vert`]),
-    ...(vuDuCas.sha_test === empreinteDuFichier(racine, cheminDe(cas.test)) ? [] : [`${cas.id}: the test moved since its freeze: --regel ${cas.id}`]),
+    ...(vuDuCas.sha_test === empreinteDesTests(racine, cas) ? [] : [`${cas.id}: the test moved since its freeze: --regel ${cas.id}`]),
     ...(vuDuCas.cmd === commandeDu(liste, cas) ? [] : [`${cas.id}: the command moved since its freeze`]),
     ...griefsDeLArgent(cas, racine),
   ];
@@ -380,7 +384,7 @@ const geler = (tasklist, ids, racine) => {
     if (verdict.refus) return { ligne: verdict.refus, code: verdict.code };
     const avant = avantDu(lot, racine, tasklist);
     vu.avant = { ...avant, ...vu.avant };
-    vu.cas[cas.id] = { cmd, sha_test: empreinteDuFichier(racine, cheminDe(cas.test)), avant, gel: { exit: passage.exit, cause: verdict.cause } };
+    vu.cas[cas.id] = { cmd, sha_test: empreinteDesTests(racine, cas), avant, gel: { exit: passage.exit, cause: verdict.cause } };
     cas.etat = etatAuGel(lot);
     return { ligne: `${cas.id} frozen: ${cmd} → EXIT=${passage.exit}${verdict.rouge} (log ${passage.journal})`, code: 0 };
   });
@@ -402,7 +406,7 @@ const verdir = (tasklist, ids, racine) => {
       return { ligne, code };
     };
     if (cmd !== vuDuCas.cmd) return retombe(`${cas.id}: the command moved since its freeze (${vuDuCas.cmd})`, 1);
-    if (vuDuCas.sha_test !== empreinteDuFichier(racine, cheminDe(cas.test))) return retombe(`${cas.id}: the test moved since its freeze: --regel ${cas.id}`, 1);
+    if (vuDuCas.sha_test !== empreinteDesTests(racine, cas)) return retombe(`${cas.id}: the test moved since its freeze: --regel ${cas.id}`, 1);
     const passage = jouer(racine, cmd, cas.id);
     if (passage.exit === null) return retombe(`${cas.id}: ${cmd} cut by ${passage.coupure} (log ${passage.journal})`, 2);
     if (passage.exit !== 0) return retombe(`${cas.id} still red: ${cmd} → EXIT=${passage.exit} (log ${passage.journal})`, 1);
@@ -467,7 +471,7 @@ const regeler = (tasklist, [id], racine) => {
       return { ligne: `${cas.id} not refrozen: ${passage.ecrases.join(", ")} changed during the replay and stayed as found: re-read it, then merge the case's code back`, code: 2 };
     const verdict = verdictDuJeu(lot.mode, passage, (ecart) => `${cas.id} not refrozen: ${cmd} ${ecart}`);
     if (verdict.refus) return { ligne: verdict.refus, code: verdict.code };
-    vu.cas[cas.id] = { ...vuDuCas, cmd, sha_test: empreinteDuFichier(racine, cheminDe(cas.test)), gel: { exit: passage.exit, cause: verdict.cause, regel: true }, vert: undefined };
+    vu.cas[cas.id] = { ...vuDuCas, cmd, sha_test: empreinteDesTests(racine, cas), gel: { exit: passage.exit, cause: verdict.cause, regel: true }, vert: undefined };
     cas.etat = etatAuGel(lot);
     return {
       ligne: [
