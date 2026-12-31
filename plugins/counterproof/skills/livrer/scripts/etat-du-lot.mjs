@@ -31,6 +31,14 @@ const empreinteDuFichier = (racine, chemin) => {
 };
 
 const testsDuCas = (cas) => [cheminDe(cas.test), cheminDe(cas.proprietes)].filter(Boolean);
+const empreinteDesTests = (racine, cas) =>
+  testsDuCas(cas)
+    .map((fichier) => empreinteDuFichier(racine, fichier))
+    .join("+");
+const refusDuTestAbsent = (racine, cas, constat) => {
+  const absent = testsDuCas(cas).find((fichier) => !estUnFichier(join(racine, fichier)));
+  return absent === undefined ? null : { ligne: `${cas.id} ${constat}: its test file ${absent} does not exist, write it first`, code: 2 };
+};
 const testsDuLot = (lot) => [...(lot.specs ?? []), ...(lot.cas ?? []).flatMap(testsDuCas)];
 const cheminsDuLot = (lot) => [...new Set([...(lot.fichiers ?? []), ...testsDuLot(lot)])].sort();
 
@@ -140,7 +148,7 @@ const griefsDuCas = (liste, lot, cas, racine, vu) => {
   if (!vuDuCas?.gel) return [`${cas.id} not frozen: --gel`];
   return [
     ...(vuDuCas.vert ? [] : [`${cas.id} ${etatAuGel(lot)}: the code, then --vert`]),
-    ...(vuDuCas.sha_test === empreinteDuFichier(racine, cheminDe(cas.test)) ? [] : [`${cas.id}: the test moved since its freeze: --regel ${cas.id}`]),
+    ...(vuDuCas.sha_test === empreinteDesTests(racine, cas) ? [] : [`${cas.id}: the test moved since its freeze: --regel ${cas.id}`]),
     ...(vuDuCas.cmd === commandeDu(liste, cas) ? [] : [`${cas.id}: the command moved since its freeze`]),
     ...griefsDeLArgent(cas, racine),
   ];
@@ -163,11 +171,37 @@ const griefsDesSpecs = (lot, racine, tasklist, vu) => {
   });
 };
 
+const ECRAN = /\.(?:vue|svelte|tsx|jsx|css|scss|sass|less|html)$|\.component\.ts$/;
+const FORMATS = ["telephone", "ordinateur"];
+const SIGNATURES = ["89504e47", "ffd8ff"];
+const estUneImage = (chemin) => estUnFichier(chemin) && SIGNATURES.some((signature) => readFileSync(chemin).subarray(0, 4).toString("hex").startsWith(signature));
+
+export const griefsDesCaptures = (lot, racine) => {
+  const ecrans = (lot.fichiers ?? []).filter((fichier) => ECRAN.test(fichier) && estUnFichier(join(racine, fichier)));
+  if (ecrans.length === 0) return [];
+  const dateDe = (chemin) => statSync(resolve(racine, chemin)).mtimeMs;
+  const dernier = ecrans.toSorted((a, b) => dateDe(a) - dateDe(b)).at(-1);
+  const captures = FORMATS.flatMap((format) => lot.captures?.[format] ?? []);
+  const absents = FORMATS.filter((format) => !lot.captures?.[format]?.length).map((format) => `captures.${format}`);
+  return [
+    ...(absents.length > 0 ? [`the lot changes a screen without ${absents.join(" nor ")}: play its journey in the browser at 375 and 1,280 px, look at each capture, then list its path`] : []),
+    ...captures.flatMap((capture) =>
+      !estUneImage(resolve(racine, capture))
+        ? [`${capture} is not an image`]
+        : dateDe(capture) < dateDe(dernier)
+          ? [`${capture} is older than ${dernier}: capture the final screen`]
+          : [],
+    ),
+    ...doublons(captures).map((capture) => `${capture}: the same capture cannot prove both formats`),
+  ];
+};
+
 const griefsDeLaFin = (lot, racine, vu) => {
   const manquants = AUDIT.filter((champ) => !lot.audit?.[champ]);
   const empreinte = empreinteDuLot(lot, racine);
   return [
     ...(manquants.length === 0 ? [] : [`incomplete audit: ${manquants.join(", ")}`]),
+    ...griefsDesCaptures(lot, racine),
     ...(vu.vert?.empreinte === empreinte ? [] : ["the batch moved since the judge saw every case green: --vert"]),
     ...(!critiqueClose(vu.breaker, PLAFOND_DU_LOT)
       ? ["breaker without CLEAR on the final state, nor the human's arbitration"]
@@ -369,12 +403,14 @@ const geler = (tasklist, ids, racine) => {
     if (vu.cas[cas.id]?.gel) return { ligne: `${cas.id} already frozen: a test touched since goes through --regel ${cas.id}`, code: 0 };
     const cmd = commandeDu(liste, cas);
     if (!cmd) return { ligne: `${cas.id}: the freeze plays a command: give the task list a cmd with {test}, or the case its own cmd`, code: 2 };
+    const refus = refusDuTestAbsent(racine, cas, "not frozen");
+    if (refus) return refus;
     const passage = jouer(racine, cmd, cas.id);
     const verdict = verdictDuJeu(lot.mode, passage, (ecart) => `${cas.id} not frozen: ${cmd} ${ecart}`);
     if (verdict.refus) return { ligne: verdict.refus, code: verdict.code };
     const avant = avantDu(lot, racine, tasklist);
     vu.avant = { ...avant, ...vu.avant };
-    vu.cas[cas.id] = { cmd, sha_test: empreinteDuFichier(racine, cheminDe(cas.test)), avant, gel: { exit: passage.exit, cause: verdict.cause } };
+    vu.cas[cas.id] = { cmd, sha_test: empreinteDesTests(racine, cas), avant, gel: { exit: passage.exit, cause: verdict.cause } };
     cas.etat = etatAuGel(lot);
     return { ligne: `${cas.id} frozen: ${cmd} → EXIT=${passage.exit}${verdict.rouge} (log ${passage.journal})`, code: 0 };
   });
@@ -396,7 +432,7 @@ const verdir = (tasklist, ids, racine) => {
       return { ligne, code };
     };
     if (cmd !== vuDuCas.cmd) return retombe(`${cas.id}: the command moved since its freeze (${vuDuCas.cmd})`, 1);
-    if (vuDuCas.sha_test !== empreinteDuFichier(racine, cheminDe(cas.test))) return retombe(`${cas.id}: the test moved since its freeze: --regel ${cas.id}`, 1);
+    if (vuDuCas.sha_test !== empreinteDesTests(racine, cas)) return retombe(`${cas.id}: the test moved since its freeze: --regel ${cas.id}`, 1);
     const passage = jouer(racine, cmd, cas.id);
     if (passage.exit === null) return retombe(`${cas.id}: ${cmd} cut by ${passage.coupure} (log ${passage.journal})`, 2);
     if (passage.exit !== 0) return retombe(`${cas.id} still red: ${cmd} → EXIT=${passage.exit} (log ${passage.journal})`, 1);
@@ -416,13 +452,20 @@ const contenuActuel = (racine, fichier) => (estUnFichier(join(racine, fichier)) 
 const memeContenu = (a, b) => (a === null || b === null ? a === b : a.equals(b));
 
 const poser = (racine, fichier, contenu) => {
-  if (contenu === null) return rmSync(join(racine, fichier), { force: true });
+  if (contenu === null) return estUnFichier(join(racine, fichier)) ? rmSync(join(racine, fichier)) : undefined;
   mkdirSync(dirname(join(racine, fichier)), { recursive: true });
   writeFileSync(join(racine, fichier), contenu);
 };
 
-const jouerSurLAvant = (tasklist, racine, cmd, id, avant) => {
-  const fichiers = Object.entries(avant).map(([fichier, empreinte]) => ({ fichier, avant: contenuRange(tasklist, empreinte), code: contenuActuel(racine, fichier) }));
+const teteDeSonDepot = (racine, fichier) => {
+  const dossier = dirname(join(racine, fichier));
+  if (spawnSync("git", ["-C", dossier, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).stdout?.trim() !== "true") return undefined;
+  const lecture = spawnSync("git", ["-C", dossier, "show", `HEAD:./${basename(fichier)}`]);
+  return lecture.status === 0 ? lecture.stdout : null;
+};
+
+const jouerSurLAvant = (racine, cmd, id, anciens) => {
+  const fichiers = anciens.map(({ fichier, avant }) => ({ fichier, avant, code: contenuActuel(racine, fichier) }));
   const ecrases = [];
   try {
     for (const { fichier, avant } of fichiers) poser(racine, fichier, avant);
@@ -443,19 +486,23 @@ const regeler = (tasklist, [id], racine) => {
   const { liste, lot, etat, vu, lignes, code } = parCas(tasklist, [id], racine, (liste, lot, cas, vu) => {
     const vuDuCas = vu.cas[cas.id];
     if (!vuDuCas?.gel) return { ligne: `${cas.id} was never frozen: freeze it with --gel`, code: 2 };
+    const refus = refusDuTestAbsent(racine, cas, "not refrozen");
+    if (refus) return refus;
     const cmd = commandeDu(liste, cas);
-    const passage = jouerSurLAvant(tasklist, racine, cmd, cas.id, vuDuCas.avant);
+    const tardifs = (lot.fichiers ?? []).filter((fichier) => !Object.hasOwn(vuDuCas.avant, fichier));
+    const aLaTete = new Map(tardifs.filter((fichier) => !testsDuCas(cas).includes(fichier)).map((fichier) => [fichier, teteDeSonDepot(racine, fichier)]).filter(([, avant]) => avant !== undefined));
+    const anciens = [...Object.entries(vuDuCas.avant).map(([fichier, empreinte]) => ({ fichier, avant: contenuRange(tasklist, empreinte) })), ...[...aLaTete].map(([fichier, avant]) => ({ fichier, avant }))];
+    const passage = jouerSurLAvant(racine, cmd, cas.id, anciens);
     if (passage.ecrases.length > 0)
       return { ligne: `${cas.id} not refrozen: ${passage.ecrases.join(", ")} changed during the replay and stayed as found: re-read it, then merge the case's code back`, code: 2 };
     const verdict = verdictDuJeu(lot.mode, passage, (ecart) => `${cas.id} not refrozen: ${cmd} ${ecart}`);
     if (verdict.refus) return { ligne: verdict.refus, code: verdict.code };
-    const tardifs = (lot.fichiers ?? []).filter((fichier) => !Object.hasOwn(vuDuCas.avant, fichier));
-    vu.cas[cas.id] = { ...vuDuCas, cmd, sha_test: empreinteDuFichier(racine, cheminDe(cas.test)), gel: { exit: passage.exit, cause: verdict.cause, regel: true }, vert: undefined };
+    vu.cas[cas.id] = { ...vuDuCas, cmd, sha_test: empreinteDesTests(racine, cas), gel: { exit: passage.exit, cause: verdict.cause, regel: true }, vert: undefined };
     cas.etat = etatAuGel(lot);
     return {
       ligne: [
         `${cas.id} refrozen: ${cmd} → EXIT=${passage.exit}${verdict.rouge} on the production before the code (log ${passage.journal}): --vert once the code is back`,
-        ...tardifs.map((fichier) => `${fichier} joined fichiers after the freeze: replayed as it is now`),
+        ...tardifs.map((fichier) => `${fichier} joined fichiers after the freeze: ${aLaTete.has(fichier) ? "replayed from HEAD of its repository" : "replayed as it is now"}`),
       ].join("\n"),
       code: 0,
     };

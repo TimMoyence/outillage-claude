@@ -130,7 +130,7 @@ test("une ecriture de fichier par le shell est refusee", () => {
     /file modification through the shell/,
   );
   refuse(
-    ["python3 - <<EOF\nprint(1)\nEOF", "node <<'EOF'\nx\nEOF", "bash -s <<EOF\nrm a\nEOF", "cat <<'EOF' | python3\nprint(1)\nEOF"],
+    ["python3 - <<EOF\nprint(1)\nEOF", "node <<'EOF'\nfs.writeFileSync('a', 'x')\nEOF", "bash -s <<EOF\nrm a\nEOF", "cat <<'EOF' | python3\nopen('a', 'w')\nEOF"],
     /heredoc feeding an interpreter/,
   );
   refuse(["cat > a.ts <<'EOF'\nx\nEOF", "echo x > apps/api/src/a.ts", 'echo x > "$LOG"', `echo x > ${SCRATCHPAD}/../../../../../depot/a.ts`], /redirection/);
@@ -359,6 +359,20 @@ test("Stryker ne part que sur demande nommee de l'humain, la ou il est en pause"
   );
   passe(["STRYKER_DEMANDE=1 pnpm --filter @boutique/api test:mutation"], btq);
   passe(["pnpm --dir apps/web exec stryker run"]);
+});
+
+test("une suite complete hors commit ou push part si l'humain l'a demandee dans la session, et plus des qu'il la retire", () => {
+  const suite = "SUITE_DEMANDE=1 pnpm exec jest --coverage";
+  const accord = "Je t'autorise a lancer la suite complete hors commit ou push pour cette session entière";
+  refuse(["pnpm exec jest --coverage"], /prefix `SUITE_DEMANDE=1`/, { demandes: [accord] });
+  passe([suite], { demandes: [accord, "continue"] });
+  passe([suite], { demandes: ["lance la suite complète"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: ["continue le chantier"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: [] });
+  refuse([suite], /does not ask for the full suite/, { demandes: ["ensuite, lance tout de suite les tests"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: [accord, "ne lance plus la suite complète"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: [accord, "stop, pas de suite complète"] });
+  refuse([suite], /does not ask for the full suite/, { demandes: [accord, "n'utilise plus la suite complète"] });
 });
 
 test("les hooks du depot ne se contournent pas", () => {

@@ -18,12 +18,13 @@ The graph locates you before any reading: `context` and upstream `impact` from t
 The input carries `mode: contrat`, the contract validated by the human, the screen (preview or mockup) and the data touched, with no code to judge. You read the area's existing code to know what is already derived. You attack the contract, not the implementation, on these invariants:
 
 1. an input that changes no visible number, refusal or move (a break that changes no hour);
-2. an entered value that can be derived from data the product already has;
+2. a value entered or stored that can be derived from data the product already has, except a frozen copy of a past fact (price paid, invoice, consent);
 3. a setting that exists in two places, or a fact named by two words;
-4. a state the contract lets you reach although the product must not allow it;
+4. a state the contract lets you reach although the product must not allow it, or that only a form validation forbids;
 5. an unsettled boundary (zero, empty, bound, incomplete period);
 6. a refusal with no named cause and no move that lifts it;
-7. a resource whose ownership is not stated (a third party reads or modifies it).
+7. a resource whose ownership is not stated (a third party reads or modifies it);
+8. personal data stored without a purpose, or without both a duration and the automatic purge that applies it, unless a named legal obligation keeps it.
 
 Here the attack is not capped at five hypotheses: for each data item the contract's screen sends or displays, you sweep each boundary (missing, empty, zero, negative, bound included and excluded, out-of-norm format, order, duplicate or overlap, unit and rounding), then each invariant above. A boundary the product cannot produce is ruled out in one line in `evidence`.
 

@@ -9,6 +9,8 @@ const ATTENDUS = ["autorise", "refuse"];
 
 const titreDe = (reference) => String(reference ?? "").split(" :: ").slice(1).join(" :: ").trim();
 
+const porteLeCas = (titre, id) => new RegExp(`${id.replace("-", "[-_]")}(?!\\d)`, "i").test(titre);
+
 const griefsDuCas = (cas, carte, racine) => {
   const ecran = carte.ecrans.find(({ id }) => id === cas.ecran);
   const references = [
@@ -21,7 +23,7 @@ const griefsDuCas = (cas, carte, racine) => {
   const [chemin, titre] = [cheminDe(cas.e2e), titreDe(cas.e2e)];
   const couverture = !existsSync(join(racine, chemin))
     ? `${chemin} does not exist`
-    : !titre.includes(cas.id)
+    : !porteLeCas(titre, cas.id)
       ? `the title "${titre}" does not carry ${cas.id}`
       : readFileSync(join(racine, chemin), "utf8").includes(titre)
         ? null

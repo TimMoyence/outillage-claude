@@ -71,7 +71,7 @@ test("le rafraichissement lance en arriere-plan analyze --index-only a la racine
   const lancement = rafraichirLIndex(racine, faux.env);
   assert.equal(lancement.etat, "lance");
   await attendreLaFin(racine);
-  assert.deepEqual(faux.appels(), [`${racine} analyze --index-only --drop-embeddings`]);
+  assert.deepEqual(faux.appels(), [`${racine} analyze --index-only --drop-embeddings --force`]);
   assert.equal(indexEnRetard(racine), false);
   assert.ok(existsSync(lancement.journal), lancement.journal);
 });

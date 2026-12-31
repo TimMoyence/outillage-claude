@@ -352,6 +352,29 @@ test("le regel ne vaut que pour un cas gelé, et rejoue tel quel un fichier entr
   assert.match(reussi(etat(racine, tasklist, "--regel", "PAU-1")).stdout, /pause\.mjs joined fichiers after the freeze: replayed as it is now/);
 });
 
+test("le regel rejoue depuis HEAD de son dépôt un fichier de production entré au lot après le gel, jamais le test du cas", () => {
+  const { racine, tasklist } = chantier({ production: "import { pause } from './pause.mjs';\nexport const heures = () => 10 - pause;\n" });
+  writeFileSync(join(racine, "pause.mjs"), "export const pause = 0;\n");
+  const git = (...args) => spawnSync("git", ["-C", racine, "-c", "user.name=juge", "-c", "user.email=juge@example.com", ...args], { encoding: "utf8" });
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  reussi(etat(racine, tasklist, "--gel"));
+  writeFileSync(join(racine, "pause.mjs"), "export const pause = 2;\n");
+  avec(tasklist, (lot) => {
+    lot.fichiers.push("pause.mjs", "heures.test.mjs");
+  });
+  writeFileSync(join(racine, "heures.test.mjs"), RETOUCHE);
+  const regel = reussi(etat(racine, tasklist, "--regel", "PAU-1"));
+  assert.match(regel.stdout, /^PAU-1 refrozen: node --test heures\.test\.mjs → EXIT=1, assertion red on the production before the code/m);
+  assert.match(regel.stdout, /^pause\.mjs joined fichiers after the freeze: replayed from HEAD of its repository$/m);
+  assert.match(regel.stdout, /^heures\.test\.mjs joined fichiers after the freeze: replayed as it is now$/m);
+  assert.deepEqual(
+    [readFileSync(join(racine, "pause.mjs"), "utf8"), readFileSync(join(racine, "heures.test.mjs"), "utf8")],
+    ["export const pause = 2;\n", RETOUCHE],
+  );
+});
+
 test("--breaker CLEAR ne s'écrit que sur l'état que le juge a vu tout vert, et l'empreinte se calcule seule", () => {
   const { racine, tasklist } = chantier();
   reussi(etat(racine, tasklist, "--gel"));
@@ -499,6 +522,22 @@ test("un chemin de fichiers absent au gel puis devenu dossier se juge comme abse
   reussi(etat(racine, tasklist, "--vert"));
   reussi(etat(racine, tasklist, "--breaker", "CLEAR"));
   assert.deepEqual(griefs({ racine, tasklist }), PRET);
+});
+
+test("le regel laisse en place un dossier nommé dans fichiers, sans planter", () => {
+  const { racine, tasklist } = chantier();
+  mkdirSync(join(racine, "migrations"));
+  writeFileSync(join(racine, "migrations", "0001.sql"), "create");
+  avec(tasklist, (lot) => {
+    lot.fichiers.push("migrations/");
+  });
+  reussi(etat(racine, tasklist, "--gel"));
+  writeFileSync(join(racine, "heures.mjs"), CODE);
+  reussi(etat(racine, tasklist, "--vert"));
+  writeFileSync(join(racine, "heures.test.mjs"), RETOUCHE);
+  assert.match(reussi(etat(racine, tasklist, "--regel", "PAU-1")).stdout, /^PAU-1 refrozen: /m);
+  assert.equal(readFileSync(join(racine, "migrations", "0001.sql"), "utf8"), "create");
+  assert.equal(readFileSync(join(racine, "heures.mjs"), "utf8"), CODE);
 });
 
 test("le code qui bouge après le vert ou le CLEAR rend le lot non livrable jusqu'au --vert et au breaker sur le delta", () => {

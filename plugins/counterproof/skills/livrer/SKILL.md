@@ -49,9 +49,9 @@ After a compaction or a resumption, the session context lists the repository's o
 The guards refuse the other forms; take these from the start.
 
 - A verdict is read on its own exit code: `<cmd> > "$LOG" 2>&1; echo "EXIT=$?"`, or `set -o pipefail; <cmd> | tail -20; echo "EXIT=$?"`.
-- During the loop, only the targeted commands of `.claude/livrer.md`. The full suite runs once, before the push: the pre-push hook plays it; a repository without one chains it in front of the push, `<suite> > "$LOG" 2>&1 && git push -u origin <branch>`.
-- A measuring or transforming script is written with Write in the scratchpad, then run; never a heredoc feeding an interpreter, never `sed -i`.
-- A working branch is pushed once the suite passes, and its PR opened (`gh pr create`). A protected branch — `main`, `production`, `pre-production`, `formation`, origin's default branch, or the list `branchesProtegees` of the plugin's settings — receives a push only on the human's order, `PUSH_DEMANDE=1`; a merge only on their order, `MERGE_DEMANDE=1`.
+- During the loop, only the targeted commands of `.claude/livrer.md`. The full suite runs once, before the push: the pre-push hook plays it; a repository without one chains it in front of the push, `<suite> > "$LOG" 2>&1 && git push -u origin <branch>`. Whichever plays the suite is prefixed with the machine's lock, `lockf -k /tmp/counterproof.suites.lock`, where `lockf` exists.
+- A transforming script is written with Write in the scratchpad, then run; one that only reads may go through a quoted heredoc to python or node; never `sed -i`.
+- A working branch is pushed once the suite passes, and its PR opened (`gh pr create`). A protected branch — `main`, `production`, `pre-production`, `formation`, origin's default branch, or the list `branchesProtegees` of the plugin's settings — receives a push only on the human's order, `PUSH_DEMANDE=1`; a merge only on their order or on their answer to a question that names the PR, `MERGE_DEMANDE=1 gh pr merge <number>`.
 - A red at the commit or the push is attributed by its cause. The batch's own, its side effects, or a neighbour's change that affects the batch: fixed in the batch. A neighbour's batch in progress on the same tree: what passes is committed, and the report gives the local state — task list `LIVRABLE`, the commit and its SHA, the neighbour's red named with its cause.
 
 ## Scope

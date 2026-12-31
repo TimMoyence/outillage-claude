@@ -202,7 +202,7 @@ const auditDeCloture = (ecrits) => {
   const trouvailles = [...parDepot].flatMap(([depot, chemins]) => auditDuDepot(depot, chemins.map((chemin) => relative(depot, chemin))));
   return trouvailles.length === 0
     ? null
-    : `Before closing, the audit of the code this turn wrote found:\n\n${trouvailles.join("\n\n")}\n\nFix the cause (absorb the copy, delete what has no reader), rerun each command until EXIT=0, then close. This requires neither a commit nor a push.`;
+    : `Before closing, the audit of the code this turn wrote found:\n\n${trouvailles.join("\n\n")}\n\nFix the cause: merge the copies that carry the same rule, delete what has no reader; copies that carry different rules stay apart: name the rule of each in the closing message; when in doubt, the copy stays, except for money, rights and personal data: ask through AskUserQuestion. Then rerun each command: only the copies you name may remain. This requires neither a commit nor a push.`;
 };
 
 const exposeDupAst = (racine) => {
