@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { PROFIL_GENERIQUE, depotDe } from "./depots.mjs";
@@ -119,7 +119,15 @@ const lireLeMot = (mot, variable = () => undefined) => {
 
 const sansCitation = (mot) => lireLeMot(mot);
 
-const REPERTOIRES_TEMPORAIRES = [tmpdir(), ...["/tmp", "/private/tmp"].map((racine) => `${racine}/claude-${process.getuid()}`)];
+const cheminReel = (chemin) => {
+  try {
+    return realpathSync(chemin);
+  } catch {
+    return dirname(chemin) === chemin ? chemin : join(cheminReel(dirname(chemin)), basename(chemin));
+  }
+};
+
+const REPERTOIRES_TEMPORAIRES = [tmpdir(), cheminReel(tmpdir()), ...["/tmp", "/private/tmp"].map((racine) => `${racine}/claude-${process.getuid()}`)];
 
 const dansLeRepertoireTemporaire = (cible) =>
   REPERTOIRES_TEMPORAIRES.some((racine) => {
@@ -154,26 +162,41 @@ const variablesAvant = (affectations, position) => {
   return variables;
 };
 
-const ignoreeParGit = (cible, { racine, cwd }) => {
-  const chemin = resolve(cwd, cible);
-  return (
-    !relative(racine, chemin).startsWith("..") &&
-    spawnSync("git", ["-C", racine, "check-ignore", "-q", chemin], { stdio: "ignore" }).status === 0
-  );
+const lecteurDesMots = (commande, masque) => {
+  const affectations = affectationsDe(commande, masque);
+  return ({ debut, masque: couvert }) => developpe(commande.slice(debut, debut + couvert.length), variablesAvant(affectations, debut));
 };
 
-const redirectionHorsTemporaire = (commande, masque, ou) => {
+const ignoreeParGit = (chemin, racine) =>
+  !relative(racine, chemin).startsWith("..") && spawnSync("git", ["-C", racine, "check-ignore", "-q", chemin], { stdio: "ignore" }).status === 0;
+
+const dansUnDepotGit = (dossier) => spawnSync("git", ["-C", dossier, "rev-parse", "--git-dir"], { stdio: "ignore" }).status === 0;
+
+const redirectionsDe = (commande, masque) => {
   const affectations = affectationsDe(commande, masque);
-  for (const trouve of masque.matchAll(/\d?>>?\s*([^\s;|()<>]+)/g)) {
-    const debut = trouve.index + trouve[0].length - trouve[1].length;
-    const cible = developpe(commande.slice(debut, debut + trouve[1].length), variablesAvant(affectations, trouve.index));
-    if (cible === "/dev/null" || cible.startsWith("&")) continue;
+  return [...masque.matchAll(/\d?>([>|&]?)\s*([^\s;|()<>]+)/g)]
+    .map(([tout, operateur, mot], rang, trouves) => {
+      const debut = trouves[rang].index + tout.length - mot.length;
+      return { operateur, position: trouves[rang].index, cible: developpe(commande.slice(debut, debut + mot.length), variablesAvant(affectations, trouves[rang].index)) };
+    })
+    .filter(({ operateur, cible }) => cible !== "/dev/null" && !(operateur === "&" && /^(?:\$|(?:\d+-?|-)&*$)/.test(cible)));
+};
+
+const redirectionHorsTemporaire = (commande, masque, { lieuxAu, racine }, decalage) => {
+  const permise = ({ position, cible }) => {
     const [fixe] = cible.split("$");
-    if (fixe !== "" && dansLeRepertoireTemporaire(`${fixe}x`)) continue;
-    if (fixe === cible && ou !== null && ignoreeParGit(cible, ou)) continue;
-    return cible;
-  }
-  return null;
+    return (
+      fixe !== "" &&
+      !fixe.startsWith("~") &&
+      lieuxAu(decalage + position).every((lieu) => {
+        const chemin = deplacer(lieu, `${fixe}x`);
+        if (chemin === null) return false;
+        const libre = dansLeRepertoireTemporaire(chemin) && (isAbsolute(fixe) || !dansUnDepotGit(lieu));
+        return libre || (fixe === cible && racine !== null && ignoreeParGit(deplacer(lieu, cible), racine));
+      })
+    );
+  };
+  return redirectionsDe(commande, masque).find((redirection) => !permise(redirection))?.cible ?? null;
 };
 
 const motsDe = (commande, masque, debut, fin) =>
@@ -230,7 +253,7 @@ const ENVELOPPES = new Map([
   ["lockf", { aValeur: new Set(["-t"]), positionnels: 1 }],
 ]);
 const REDIRECTION = /^(\d*|&)(>>?|<)/;
-const OPERATEUR_DE_REDIRECTION = /^(\d*|&)(>>?|<)&?$/;
+const OPERATEUR_DE_REDIRECTION = /^(\d*|&)(>>?|>\||<)&?$/;
 
 const nomNu = (valeur) => (valeur.startsWith("/") ? basename(valeur) : valeur);
 
@@ -508,7 +531,9 @@ const apresLeGroupe = (dehors, dedans, avant, lien) => {
   return avant === "|" && dedans.ici !== dehors.ici ? { ici: null, autres: [] } : dedans;
 };
 
-const OUVRANTS = new Set(["{", "if", "while", "until", "for"]);
+const BOUCLES = new Set(["while", "until", "for", "select", "repeat", "foreach"]);
+
+const OUVRANTS = new Set(["{", "if", ...BOUCLES]);
 
 const FERMANTS = new Set(["}", "fi", "done"]);
 
@@ -551,20 +576,26 @@ const avecLesAppels = (segments) => {
       if (nom === fonctionDeclaree(appel) || !fonctions.has(nom) || appeles.includes(nom)) return [appel];
       const copies = fonctions.get(nom).flatMap(({ profondeur, corps }) =>
         deplier(
-          corps.map((segment) => ({ ...segment, profondeur: appel.profondeur + segment.profondeur - profondeur })),
+          corps.map((segment) => ({ ...segment, profondeur: Math.max(appel.profondeur, appel.profondeur + segment.profondeur - profondeur) })),
           [...appeles, nom],
         ),
       );
-      return [...copies.map((copie) => ({ ...copie, horsChaine: true })), appel];
+      return [...copies.map((copie) => ({ ...copie, horsChaine: true })), { ...appel, copies: copies.length }];
     });
   return deplier(segments, []);
 };
 
+const PERSISTANTS = new Set(["trap", "alias"]);
+const DEPLACEURS = new Set(["pushd", "popd", "chdir", "eval", "source", ".", "return", "repeat", ...PERSISTANTS]);
+
+const deplaceSansSeLire = (nom) => DEPLACEURS.has(nom) || nom.startsWith("-") || /[$`]/.test(nom);
+
 const dossiersDesSegments = (segments, cwd) => {
-  const pile = [{ ici: cwd, autres: [], gitDir: false }];
+  const pile = [{ ici: cwd, autres: [], gitDir: false, flou: false, definitif: false, sousCondition: false }];
   const groupes = [];
+  const lieuxLus = [];
   let corpsAttendu = false;
-  return segments.map(({ mots, avant: lu, lien, profondeur }) => {
+  return segments.map(({ mots, avant: lu, lien, profondeur, copies = 0 }, rang) => {
     pile.length = Math.min(pile.length, profondeur + 1);
     while (pile.length <= profondeur) pile.push(pile.at(-1));
     while ((groupes.at(-1)?.profondeur ?? -1) > profondeur) groupes.pop();
@@ -579,7 +610,7 @@ const dossiersDesSegments = (segments, cwd) => {
     }
     const etat = pile.at(-1);
     for (const ouvrant of ouvertures(mots))
-      groupes.push({ avant, dehors: etat, profondeur, ...(ouvrant === "if" ? { issues: [], depart: etat } : {}) });
+      groupes.push({ avant, dehors: etat, profondeur, rang, boucle: BOUCLES.has(ouvrant), ...(ouvrant === "if" ? { issues: [], depart: etat } : {}) });
     const lue = lireCommande(mots);
     const nomme = nomsAffectes(lue).some((nom) => VARIABLES_DU_DEPOT.test(nom));
     const vers = (ici) => {
@@ -587,14 +618,45 @@ const dossiersDesSegments = (segments, cwd) => {
       return cible !== null && estUnDossier(cible) ? cible : null;
     };
     const { ici, autres } = lue.nom === "cd" ? apresLeGroupe(etat, reunir({ ici: vers(etat.ici), autres: etat.autres.map(vers) }), avant, lien) : etat;
-    pile[pile.length - 1] = { ici, autres, gitDir: etat.gitDir || (nomme && (EXPORTEURS.has(lue.nom) || lue.nom === "")) };
+    const flou = etat.flou || (etat.sousCondition && lu !== "&&");
+    const illisible = deplaceSansSeLire(lue.nom);
+    const boucle = illisible || lue.nom === "cd" ? groupes.find((groupe) => groupe.boucle && groupe.profondeur === profondeur) : undefined;
+    const cdCertain =
+      lue.nom === "cd" && ici !== null && isAbsolute(lue.valeurs[0]) && groupes.length === 0 && ["", ";", "\n"].includes(lu) && !["|", "&"].includes(lien);
+    pile[pile.length - 1] = {
+      ici,
+      autres,
+      gitDir: etat.gitDir || (nomme && (EXPORTEURS.has(lue.nom) || lue.nom === "")),
+      definitif: etat.definitif || PERSISTANTS.has(lue.nom),
+      flou: illisible || boucle !== undefined || etat.definitif || (flou && !cdCertain),
+      sousCondition: lu === "&&" && (etat.sousCondition || lue.nom === "cd"),
+    };
     const groupe = fermeUnGroupe(mots) ? groupes.pop() : undefined;
     if (groupe !== undefined) {
       const sortie = apresLeGroupe(groupe.dehors, reunir(...(groupe.issues ?? []), pile.at(-1)), groupe.avant, lien);
       pile[pile.length - 1] = { ...pile.at(-1), ici: sortie.ici, autres: sortie.autres };
     }
-    return { ici: etat.ici, autres: etat.autres, gitDir: etat.gitDir || nomme };
+    const lieux = flou ? [null] : [etat.ici, ...etat.autres, ...(groupe === undefined ? [] : [groupe.dehors.ici, ...groupe.dehors.autres])];
+    lieuxLus.push([...lieux, ...(copies > 0 ? lieuxLus[rang - copies] : [])]);
+    if (boucle !== undefined && !boucle.relue) {
+      lieuxLus.slice(boucle.rang).forEach((lus) => lus.push(null));
+      boucle.relue = true;
+    }
+    return { ici: etat.ici, autres: etat.autres, gitDir: etat.gitDir || nomme, lieux: lieuxLus[rang] };
   });
+};
+
+const rangsAu = (segments, position) => {
+  const couvrants = segments.flatMap(({ mots }, rang) =>
+    mots.filter(({ debut, masque }) => debut <= position && position < debut + masque.length).map(({ debut }) => ({ debut, rang })),
+  );
+  const interne = Math.max(...couvrants.map(({ debut }) => debut));
+  return couvrants.filter(({ debut }) => debut === interne).map(({ rang }) => rang);
+};
+
+const lieuxDes = (segments, dossiers) => (position) => {
+  const rangs = rangsAu(segments, position);
+  return rangs.length === 0 ? [null] : rangs.flatMap((rang) => dossiers[rang].lieux);
 };
 
 const dossierDuGit = ({ options, chemins }, { ici, gitDir }) =>
@@ -1031,10 +1093,13 @@ const poussee = (_segment, commande, contexte) => {
 const verificationParMake = ({ nom, valeurs }) =>
   nom === "make" && valeurs.some((cible) => /^(?:verifier|test|check|e2e|parcours)(?:[-:]|$)/.test(cible)) && !valeurs.some((mot) => mot.includes("="));
 
-const suiteSansVerrou = (_segment, commande, { verrouDesSuites, profil, etatDuPush, cwd }) => {
+const MESURE_DES_SUITES = /^(?:\S*\/)?node\s(?:-(?!-check\s|c\s)\S*\s)*\S*init\/scripts\/vitesse\.mjs(?=\s|$)(?!\s--accelerations$)/;
+const mesureDesSuites = ({ tete, args }, lire) => tete !== undefined && MESURE_DES_SUITES.test([tete, ...args].map(lire).join(" "));
+
+const suiteSansVerrou = (_segment, commande, { verrouDesSuites, profil, etatDuPush, cwd, lire }) => {
   if (verrouDesSuites === null || commande.verrou === verrouDesSuites) return null;
   const parLeGestionnaire = testDuGestionnaire(commande) && commande.valeurs.length <= 2 && !profil.scriptsCibles.includes(commande.valeurs[1]);
-  const lourde = estUneSuite(commande, profil.scriptsCibles) || parLeGestionnaire || verificationParMake(commande) || (lireGit(commande)?.verbe === "push" && etatDuPush(cwd).prePush);
+  const lourde = estUneSuite(commande, profil.scriptsCibles) || parLeGestionnaire || verificationParMake(commande) || mesureDesSuites(commande, lire) || (lireGit(commande)?.verbe === "push" && etatDuPush(cwd).prePush);
   return lourde
     ? `one full suite at a time on this machine, whatever the project: prefix it with the lock, \`lockf -k ${verrouDesSuites} <suite, or git push when the pre-push plays it>\`. It waits for its turn; when the wait may exceed 600 s, run it in the background.`
     : null;
@@ -1192,28 +1257,88 @@ const EFFETS_D_UN_SCRIPT = [
   /\b(?:requests|urllib|httpx?|https|socket|axios|psycopg\w*|sqlite3|pg)\b(?!:)|\bfetch\(|\.(?:post|put|patch|delete|connect|execute)\(/,
 ];
 
-const heredocEnLecture = (brute, masque, interpretes) => {
-  const corps = [...brute.matchAll(CORPS_DE_HEREDOC)];
+const heredocsDe = (brute, masque) => {
+  let retire = 0;
+  const heredocs = [...brute.matchAll(CORPS_DE_HEREDOC)].map((trouve) => {
+    const [tout, guillemet, , , texte] = trouve;
+    const position = trouve.index - retire;
+    retire += tout.length - sansCorpsDeHeredoc(tout).length;
+    return { position, texte, cite: guillemet !== "" };
+  });
   const ouverts = masque.match(/(?<!<)<<(?!<)/g) ?? [];
-  return (
-    corps.length === ouverts.length &&
-    interpretes.every((nom) => INTERPRETES_LISIBLES.has(nom)) &&
-    corps.every(([, guillemet, , , texte]) => guillemet !== "" && !EFFETS_D_UN_SCRIPT.some((effet) => effet.test(texte)))
-  );
+  return heredocs.length === ouverts.length && heredocs.every(({ position }) => masque.startsWith("<<", position)) ? heredocs : null;
 };
 
-const redirectionDesPieces = (commande, { masque, corps }, ou) =>
+const heredocEnLecture = (heredocs, interpretes) =>
+  interpretes.every((nom) => INTERPRETES_LISIBLES.has(nom)) &&
+  heredocs.every(({ cite, texte }) => cite && !EFFETS_D_UN_SCRIPT.some((effet) => effet.test(texte)));
+
+const ecritsParCat = (commande, segments, dossiers, heredocs, redirections) =>
+  heredocs.flatMap(({ position, texte, cite }) => {
+    const rangs = rangsAu(segments, position);
+    const [rang] = rangs;
+    const lue = lireCommande(segments[rang].mots);
+    const cibles = redirections.filter((redirection) => rangsAu(segments, redirection.position).includes(rang));
+    if (lue.nom !== "cat" || lue.args.length > 0 || cibles.length !== 1) return [];
+    const fichiers = rangs.flatMap((ici) => dossiers[ici].lieux).map((lieu) => deplacer(lieu, cibles[0].cible));
+    return fichiers.every((fichier) => fichier !== null && dansLeRepertoireTemporaire(fichier)) ? [{ rang, fichiers: fichiers.map(cheminReel), texte, cite }] : [];
+  });
+
+const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
+const SOURCEURS = new Set(["source", "."]);
+const SHEBANG_LISIBLE = /^#!\s*\S*\/(?:env\s+(?:-\S+\s+)*)?(?:python3?|node)\b/;
+const OPTIONS_DE_PYTHON = /^(?:-[BEIOsuvx]+ )*$/;
+const OPTIONS_SURES = new Map([["python", OPTIONS_DE_PYTHON], ["python3", OPTIONS_DE_PYTHON], ["node", /^(?:--(?:no-warnings|test) )*$/]]);
+
+const lancementsDe = (commande, masque, segments, dossiers, heredocs) => {
+  const ecrits = ecritsParCat(commande, segments, dossiers, heredocs, redirectionsDe(commande, masque));
+  const lire = lecteurDesMots(commande, masque);
+  const lances = segments.map(({ mots }, rang) => {
+    const { tete, args } = lireCommande(mots);
+    const chemins = [...(tete === undefined ? [] : [tete]), ...args].map(lire);
+    const reels = (chemin) => dossiers[rang].lieux.map((lieu) => deplacer(lieu, chemin)).map((fichier) => (fichier === null ? null : cheminReel(fichier)));
+    return { rang, nom: nomNu(chemins[0] ?? ""), chemin: chemins[0] ?? "", args: chemins.slice(1), reels };
+  });
+  const designe = ({ reels }, chemin, { fichiers }) => {
+    const lus = reels(chemin);
+    return fichiers.some((fichier) => lus.includes(fichier) || (lus.includes(null) && basename(fichier) === basename(chemin)));
+  };
+  const lanceUnEcrit = (lance) => {
+    const options = OPTIONS_SURES.get(lance.nom);
+    const script = lance.args.find((arg, rang) => !arg.startsWith("-") && options?.test(lance.args.slice(0, rang).map((avant) => `${avant} `).join("")));
+    return script !== undefined && lance.reels(script).every((fichier) => ecrits.some((ecrit) => ecrit.rang < lance.rang && ecrit.fichiers.includes(fichier)));
+  };
+  return {
+    tousEcritsPuisLances:
+      ecrits.length === heredocs.length &&
+      ecrits.every(({ cite }) => cite) &&
+      lances.every((lance) => !(INTERPRETES.has(lance.nom) || SHELLS.has(lance.nom)) || lanceUnEcrit(lance)),
+    unShellLanceUnEcrit: lances.some((lance) =>
+      ecrits.some((ecrit) =>
+        SHELLS.has(lance.nom) || SOURCEURS.has(lance.nom)
+          ? lance.args.some((arg) => designe(lance, arg, ecrit))
+          : lance.chemin.includes("/") && !SHEBANG_LISIBLE.test(ecrit.texte) && designe(lance, lance.chemin, ecrit),
+      ),
+    ),
+  };
+};
+
+const redirectionDesPieces = (commande, { masque, corps }, ou, decalage = 0) =>
   corps.reduce(
-    (trouvee, { debut, fin }) => trouvee ?? redirectionDesPieces(commande.slice(debut, fin), lireLaCommande(commande.slice(debut, fin)), ou),
-    redirectionHorsTemporaire(commande, masque, ou),
+    (trouvee, { debut, fin }) => trouvee ?? redirectionDesPieces(commande.slice(debut, fin), lireLaCommande(commande.slice(debut, fin)), ou, decalage + debut),
+    redirectionHorsTemporaire(commande, masque, ou, decalage),
   );
 
 const refusGlobal = (commande, lecture, segments, ou) => {
   if (lecture.ambigu !== null) return lecture.ambigu;
   const heredoc = segments.some((segment) => /(^|[^<])<<(?!<)/.test(masquer(segment.texte)));
   const interpretes = segments.map((segment) => lireCommande(segment.mots).nom).filter((nom) => INTERPRETES.has(nom));
-  if (heredoc && interpretes.length > 0 && !heredocEnLecture(ou.brute, lecture.masque, interpretes))
-    return `heredoc feeding an interpreter. ${EDITION} A quoted heredoc (\`<<'E'\`) fed to python or node passes when it only reads: no write, no process, no network.`;
+  const nourri = interpretes.length > 0 && !ou.lancements?.tousEcritsPuisLances && !(ou.heredocs !== null && heredocEnLecture(ou.heredocs, interpretes));
+  if (heredoc && (nourri || ou.lancements?.unShellLanceUnEcrit))
+    return (
+      `heredoc feeding an interpreter. ${EDITION} A quoted heredoc (\`<<'E'\`) passes when \`cat\` writes it to the scratchpad and python or node, the only interpreters of the call, run that file by its path ` +
+      "(`cat > <scratchpad>/x.py <<'E'`, then `python3 <scratchpad>/x.py`), or when python or node only reads with it: no write, no process, no network. A shell script written in one call runs in the next."
+    );
   if (segments.some((segment) => editeSurPlace(lireCommande(segment.mots)))) return EDITION;
   if (ou.profil.baseParSession && /DATABASE_URL=["']?postgres(ql)?:\/\//.test(commande))
     return "never a typed database URL: the session database goes by its explicit `POSTGRES_*` components.";
@@ -1282,10 +1407,13 @@ export const refusDuShell = (
   const lecture = lireLaCommande(commande);
   const segments = avecLesAppels(segmentsDe(commande, lecture));
   const ici = dossierDeLaCommande(commande, cwd);
-  const global =
-    refusGlobal(commande, lecture, segments, { racine, cwd: ici, profil, brute }) ?? (arrierePlan && profil.arrierePlanBorne ? arrierePlanInutile(segments) : null);
-  if (global) return global;
   const dossiers = dossiersDesSegments(segments, cwd);
+  const heredocs = heredocsDe(brute, lecture.masque);
+  const lancements = heredocs === null ? null : lancementsDe(commande, lecture.masque, segments, dossiers, heredocs);
+  const global =
+    refusGlobal(commande, lecture, segments, { racine, profil, heredocs, lancements, lieuxAu: lieuxDes(segments, dossiers) }) ??
+    (arrierePlan && profil.arrierePlanBorne ? arrierePlanInutile(segments) : null);
+  if (global) return global;
   const contexte = {
     racine,
     cwd: ici,
@@ -1304,6 +1432,7 @@ export const refusDuShell = (
     avantUnCommit: segmentsAvant(segments, "commit"),
     avantUnPush: segmentsAvant(segments, "push"),
     etatDuPush,
+    lire: lecteurDesMots(commande, lecture.masque),
   };
   for (const [rang, segment] of segments.entries()) {
     const lue = lireCommande(segment.mots);
@@ -1339,10 +1468,11 @@ export const dossierDeLaCommande = (commande, cwd) => {
   return lue?.nom === "cd" ? (cibleDuCd(lue.valeurs, cwd) ?? cwd) : cwd;
 };
 
-export const ecritureDuShell = (commande) => {
+export const ecritureDuShell = (commande, cwd = process.cwd()) => {
   const lecture = lireLaCommande(commande);
   if (/(^|[^<])<<(?!<)/.test(lecture.masque)) return "heredoc";
-  const cible = redirectionDesPieces(commande, lecture, null);
+  const deplies = avecLesAppels(segmentsDe(commande, lecture));
+  const cible = redirectionDesPieces(commande, lecture, { lieuxAu: lieuxDes(deplies, dossiersDesSegments(deplies, cwd)), racine: null });
   if (cible !== null) return `redirection to ${cible}`;
   for (const segment of segmentsDe(commande, lecture)) {
     const ecriture = ecritureDuSegment(lireCommande(segment.mots));

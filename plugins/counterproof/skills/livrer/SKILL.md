@@ -6,7 +6,7 @@ argument-hint: "<product reference | bug: symptom | refactor: area>"
 
 # livrer
 
-You do the work yourself: contract, tests, code, evidence. The only agent you dispatch is `counterproof:breaker`, read-only: on the contract of a feature or a bug, then on each lot's diff once its cases are green. No breaker runs between cases. The counterproof rules of the session context and the repository's `CLAUDE.md` apply. **Read the repository's `.claude/livrer.md` before scoping**: targeted commands, full suite, inventories, task list folder; it overrides this skill. The human who decides is the one the session context names.
+You do the work yourself: contract, tests, code, evidence. The only agents you dispatch are read-only: `counterproof:breaker`, on the contract of a feature or a bug, then on each lot's diff once its cases are green; `counterproof:critique`, on the captures of a lot that changes a screen. No breaker runs between cases. The counterproof rules of the session context and the repository's `CLAUDE.md` apply. **Read the repository's `.claude/livrer.md` before scoping**: targeted commands, full suite, inventories, task list folder; it overrides this skill. The human who decides is the one the session context names.
 
 > The product decides. The test engraves, seen red before the code. The smallest code turns it green. The breaker contradicts.
 
@@ -29,6 +29,7 @@ The task list is the contract, readable by a human: an objective, an end criteri
 | `ETAT <task list> --vert [ids]` | after the code, replays each frozen case: green only if neither its test nor its command moved since the freeze |
 | `ETAT <task list> --regel <id>` | a test touched after its freeze (lint, type, a neighbour, a wrong expected value): replays it on the production as it was before the code, puts the code back, refreezes only on the expected result |
 | `ETAT <task list> --breaker CLEAR\|COUNTEREXAMPLE\|ARBITRAGE "<quote>"` | records the breaker's verdict on the open lot as it stands; the judge computes the fingerprint itself |
+| `ETAT <task list> --grille` | on a lot that changes a screen: seals its captures and its finishing grid on the screen as it stands; two rounds at most between two verdicts of the breaker |
 | `ETAT <task list> --commit` | once the open lot is ready: closes it, which opens the next, writes the commit message (the lot's objective, then one line per case; every closed lot git has not seen committed goes in the same message) and prints the `git commit -F <message> -- <paths>` command, the new files to add, the files left out and the neighbour's changes the commit would carry |
 | `ETAT <task list> --prochaine` | the follow-up: phase of the open lot, one line per lot (closed and its commit, open with its green cases, to come), current case: read it this way after a resumption |
 
@@ -50,7 +51,7 @@ The guards refuse the other forms; take these from the start.
 
 - A verdict is read on its own exit code: `<cmd> > "$LOG" 2>&1; echo "EXIT=$?"`, or `set -o pipefail; <cmd> | tail -20; echo "EXIT=$?"`.
 - During the loop, only the targeted commands of `.claude/livrer.md`. The full suite runs once, before the push: the pre-push hook plays it; a repository without one chains it in front of the push, `<suite> > "$LOG" 2>&1 && git push -u origin <branch>`. Whichever plays the suite is prefixed with the machine's lock, `lockf -k /tmp/counterproof.suites.lock`, where `lockf` exists.
-- A transforming script is written with Write in the scratchpad, then run; one that only reads may go through a quoted heredoc to python or node; never `sed -i`.
+- A script goes to the scratchpad and runs in the same call, python or node being its only interpreter: `cat > <scratchpad>/x.py <<'E'`, its body, then `python3 <scratchpad>/x.py`; one that only reads may go straight through a quoted heredoc to python or node; never `sed -i`.
 - A working branch is pushed once the suite passes, and its PR opened (`gh pr create`). A protected branch — `main`, `production`, `pre-production`, `formation`, origin's default branch, or the list `branchesProtegees` of the plugin's settings — receives a push only on the human's order, `PUSH_DEMANDE=1`; a merge only on their order or on their answer to a question that names the PR, `MERGE_DEMANDE=1 gh pr merge <number>`.
 - A red at the commit or the push is attributed by its cause. The batch's own, its side effects, or a neighbour's change that affects the batch: fixed in the batch. A neighbour's batch in progress on the same tree: what passes is committed, and the report gives the local state — task list `LIVRABLE`, the commit and its SHA, the neighbour's red named with its cause.
 
@@ -72,7 +73,7 @@ A short account, between developers: what the feature does now, where the code l
 - …
 
 Code: <+a −s> in production · <what was absorbed or deleted>
-Checked: `<suite>` <n> tests EXIT=0 · <journey replayed at 375 and 1,280 px, when a screen changes> · breaker <found nothing | what it found, closed by what>
+Checked: `<suite>` <n> tests EXIT=0 · <journey replayed at 320, 375 and 1,280 px, and the grid's remaining « non » with their reasons, when a screen changes> · breaker <found nothing | what it found, closed by what>
 Commit: <sha> · <pushed to <branch>, PR <url> | local, <n> ahead of upstream: why>
 Data: <what the batch changes outside the repository: migration, settings rewritten at startup>
 ```

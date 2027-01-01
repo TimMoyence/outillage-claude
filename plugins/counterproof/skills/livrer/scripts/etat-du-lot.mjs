@@ -5,7 +5,7 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, stat
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { depotDe } from "../../../hooks/depots.mjs";
+import { depotDe, profilVersionne } from "../../../hooks/depots.mjs";
 import { lanceDirectement } from "../../../hooks/lancement.mjs";
 
 const AUDIT = ["shortstat", "duplications", "jumelles", "familles", "orphelins"];
@@ -16,7 +16,7 @@ const PLAFOND_DU_CONTRAT = 2;
 const PLAFOND_DU_LOT = 3;
 const LARGEUR_DU_MESSAGE = 100;
 const SUFFIXE_DE_TASKLIST = ".tasklist.json";
-const USAGE = 'ETAT <task list> [--gel [ids]|--vert [ids]|--regel id|--breaker CLEAR|COUNTEREXAMPLE|ARBITRAGE "<quote>"|--commit|--prochaine]';
+const USAGE = 'ETAT <task list> [--gel [ids]|--vert [ids]|--regel id|--breaker CLEAR|COUNTEREXAMPLE|ARBITRAGE "<quote>"|--grille|--commit|--prochaine]';
 const ANCIEN_FORMAT = "a task list from before counterproof 4.7 (steps): rewrite it as lots of cases, as boucle.md shows";
 const TOUT_EST_CLOS = "every lot is closed: --commit prints the commit of those git has not seen";
 
@@ -172,28 +172,119 @@ const griefsDesSpecs = (lot, racine, tasklist, vu) => {
 };
 
 const ECRAN = /\.(?:vue|svelte|tsx|jsx|css|scss|sass|less|html)$|\.component\.ts$/;
-const FORMATS = ["telephone", "ordinateur"];
+const FORMATS_D_AVANT_LA_GRILLE = ["telephone", "ordinateur"];
+const FORMATS = ["etroit", ...FORMATS_D_AVANT_LA_GRILLE];
+const LARGEURS = { etroit: "320", telephone: "375", ordinateur: "1,280" };
 const SIGNATURES = ["89504e47", "ffd8ff"];
 const estUneImage = (chemin) => estUnFichier(chemin) && SIGNATURES.some((signature) => readFileSync(chemin).subarray(0, 4).toString("hex").startsWith(signature));
+const ecransNommes = (lot) => (lot.fichiers ?? []).filter((fichier) => ECRAN.test(fichier));
+const ecransLivres = (lot, racine) => ecransNommes(lot).filter((fichier) => estUnFichier(join(racine, fichier)));
+const capturesDe = (lot, formats) => formats.flatMap((format) => [lot.captures?.[format] ?? []].flat().map((image) => ({ format, image })));
+const contenuDeLImage = (racine, image) => createHash("sha256").update(readFileSync(resolve(racine, image))).digest("hex");
+const estUneImageDuLot = (racine, image) => ecrit(image) && estUneImage(resolve(racine, image));
 
-export const griefsDesCaptures = (lot, racine) => {
-  const ecrans = (lot.fichiers ?? []).filter((fichier) => ECRAN.test(fichier) && estUnFichier(join(racine, fichier)));
+export const griefsDesCaptures = (lot, racine, formats = FORMATS_D_AVANT_LA_GRILLE) => {
+  const ecrans = ecransLivres(lot, racine);
   if (ecrans.length === 0) return [];
   const dateDe = (chemin) => statSync(resolve(racine, chemin)).mtimeMs;
   const dernier = ecrans.toSorted((a, b) => dateDe(a) - dateDe(b)).at(-1);
-  const captures = FORMATS.flatMap((format) => lot.captures?.[format] ?? []);
-  const absents = FORMATS.filter((format) => !lot.captures?.[format]?.length).map((format) => `captures.${format}`);
+  const captures = capturesDe(lot, formats);
+  const lisibles = captures.filter(({ image }) => estUneImageDuLot(racine, image));
+  const contenus = new Map(formats === FORMATS ? lisibles.map(({ image }) => [image, contenuDeLImage(racine, image)]) : []);
+  const absents = formats.filter((format) => !captures.some((capture) => capture.format === format));
+  const memeCapture =
+    formats === FORMATS
+      ? (a, b) => a.format !== b.format && contenus.get(a.image) === contenus.get(b.image)
+      : (a, b) => resolve(racine, a.image) === resolve(racine, b.image);
+  const partagees = lisibles.filter((capture, rang) => lisibles.slice(0, rang).some((autre) => memeCapture(autre, capture)));
   return [
-    ...(absents.length > 0 ? [`the lot changes a screen without ${absents.join(" nor ")}: play its journey in the browser at 375 and 1,280 px, look at each capture, then list its path`] : []),
-    ...captures.flatMap((capture) =>
-      !estUneImage(resolve(racine, capture))
-        ? [`${capture} is not an image`]
-        : dateDe(capture) < dateDe(dernier)
-          ? [`${capture} is older than ${dernier}: capture the final screen`]
-          : [],
-    ),
-    ...doublons(captures).map((capture) => `${capture}: the same capture cannot prove both formats`),
+    ...(absents.length > 0
+      ? [
+          `the lot changes a screen without ${absents.map((format) => `captures.${format}`).join(" nor ")}: play its journey in the browser at ${absents.map((format) => LARGEURS[format]).join(" and ")} px, look at each capture, then list its path`,
+        ]
+      : []),
+    ...captures.filter((capture) => !lisibles.includes(capture)).map(({ format, image }) => `captures.${format}: ${ecrit(image) ? image : JSON.stringify(image)} is not an image`),
+    ...lisibles.filter(({ image }) => dateDe(image) < dateDe(dernier)).map(({ image }) => `${image} is older than ${dernier}: capture the final screen`),
+    ...partagees.map(({ image }) => `${image}: the same capture cannot prove two formats`),
   ];
+};
+
+const GENRES_D_ECRAN = ["nouveau", "refonte", "correction"];
+const TRAITS = ["police", "structure", "densite"];
+const genreDEcran = (lot) => lot.ecran ?? (lot.mode === "feature" ? undefined : "correction");
+const traitDe = (direction, trait) =>
+  String(direction[trait] ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+
+const griefsDesDirections = (lot, racine) => {
+  if (ecransNommes(lot).length === 0) return [];
+  const genre = genreDEcran(lot);
+  if (!GENRES_D_ECRAN.includes(genre)) return ["ecran: this lot changes a screen: say nouveau, refonte or correction"];
+  if (genre === "correction") return [];
+  const directions = (Array.isArray(lot.directions) ? lot.directions : []).map((direction) => direction ?? {});
+  const titre = (direction) => (ecrit(direction.nom) ? direction.nom : `direction ${directions.indexOf(direction) + 1}`);
+  const images = directions.map(({ image }) => image).filter((image) => estUneImageDuLot(racine, image));
+  const contenus = images.map((image) => contenuDeLImage(racine, image));
+  const { direction: choisie, humain } = lot.choix ?? {};
+  return [
+    ...(directions.length === 2 || directions.length === 3 ? [] : [`directions: ${directions.length} given, two or three expected`]),
+    ...directions.flatMap((direction, rang) => [
+      ...(ecrit(direction.nom) ? [] : [`${titre(direction)}: nom is empty`]),
+      ...TRAITS.filter((trait) => traitDe(direction, trait) === "").map((trait) => `${titre(direction)}: ${trait} is empty`),
+      ...(estUneImageDuLot(racine, direction.image) ? [] : [`${titre(direction)}: ${ecrit(direction.image) ? direction.image : "image"} is not an image`]),
+      ...directions
+        .slice(rang + 1)
+        .filter((autre) => TRAITS.every((trait) => traitDe(direction, trait) === traitDe(autre, trait)))
+        .map((autre) => `${titre(direction)} and ${titre(autre)}: same police, structure and densite, they are one direction`),
+    ]),
+    ...doublons(contenus).map((contenu) => `${images[contenus.indexOf(contenu)]}: the same image cannot show two directions`),
+    ...doublons(directions.map(({ nom }) => nom).filter(ecrit)).map((nom) => `${nom}: two directions carry this name`),
+    ...(ecrit(humain) ? [] : ["choix: quote the human's answer in choix.humain"]),
+    ...(directions.some(({ nom }) => ecrit(nom) && nom === choisie) ? [] : [`choix: ${choisie ?? "nothing"} names none of the directions`]),
+  ];
+};
+
+const POINTS = JSON.parse(readFileSync(new URL("../../design/references/grille.json", import.meta.url), "utf8")).map(({ point }) => point);
+const NOTE = /^(?:oui|non\s*:\s*\S.*)$/s;
+const TOURS_ENTRE_DEUX_VERDICTS = 2;
+
+const griefsDesPoints = ({ grille }) =>
+  POINTS.filter((point) => !NOTE.test(String(grille?.[point] ?? "").trim())).map((point) =>
+    grille?.[point] === undefined ? `grille: ${point} missing` : `grille: ${point} says « ${grille[point]} »: say oui, or non : <reason>`,
+  );
+
+const empreinteDeLaFinition = (lot, racine) => {
+  const hache = createHash("sha256");
+  const ecrans = ecransLivres(lot, racine).map((image) => ({ format: "ecran", image }));
+  for (const { format, image } of [...ecrans, ...capturesDe(lot, FORMATS)])
+    hache.update(JSON.stringify([format, image, ecrit(image) && estUnFichier(resolve(racine, image)) ? contenuDeLImage(racine, image) : "absent"]));
+  return hache.update(JSON.stringify(POINTS.map((point) => lot.grille?.[point] ?? null))).digest("hex").slice(0, 16);
+};
+
+const griefsDeLaFinition = (lot, racine, vu) => {
+  if (!vu.finition) return griefsDesCaptures(lot, racine);
+  const directions = Object.hasOwn(vu, "ecran") && vu.ecran === genreDEcran(lot) ? [] : griefsDesDirections(lot, racine);
+  if (ecransLivres(lot, racine).length === 0) return directions;
+  if (vu.grille?.empreinte === empreinteDeLaFinition(lot, racine)) return directions;
+  return [...directions, ...griefsDesCaptures(lot, racine, FORMATS), ...griefsDesPoints(lot), "the screen, its captures and its grid are not sealed as they stand: --grille"];
+};
+
+const commandeDArchitecture = (racine) =>
+  String(profilVersionne(racine).architecture ?? "")
+    .trim()
+    .replace(/^`(.*)`$/, "$1")
+    .trim();
+
+const griefDArchitecture = (cmd, { exit, coupure, journal }) =>
+  exit === 0 ? null : exit === null ? `architecture: ${cmd} cut by ${coupure} (log ${journal})` : `architecture: ${cmd} → EXIT=${exit} (log ${journal})`;
+
+const griefsDArchitecture = (racine, vu, empreinte) => {
+  const cmd = commandeDArchitecture(racine);
+  if (cmd === "") return [];
+  if (vu.architecture?.cmd !== cmd || vu.architecture.empreinte !== empreinte) return [`architecture: ${cmd} not played on this state: --vert`];
+  return [griefDArchitecture(cmd, vu.architecture)].filter(Boolean);
 };
 
 const griefsDeLaFin = (lot, racine, vu) => {
@@ -201,8 +292,9 @@ const griefsDeLaFin = (lot, racine, vu) => {
   const empreinte = empreinteDuLot(lot, racine);
   return [
     ...(manquants.length === 0 ? [] : [`incomplete audit: ${manquants.join(", ")}`]),
-    ...griefsDesCaptures(lot, racine),
+    ...griefsDeLaFinition(lot, racine, vu),
     ...(vu.vert?.empreinte === empreinte ? [] : ["the batch moved since the judge saw every case green: --vert"]),
+    ...griefsDArchitecture(racine, vu, empreinte),
     ...(!critiqueClose(vu.breaker, PLAFOND_DU_LOT)
       ? ["breaker without CLEAR on the final state, nor the human's arbitration"]
       : vu.breaker.empreinte === empreinte
@@ -322,7 +414,7 @@ export const prochaineDe = (tasklist, racine = racineParDefaut(tasklist)) => {
   return [phase, ...suivi.lots.map((lot, rang) => ligneDuLot(lot, rang, etat, suivi)), ...(enCours ? [JSON.stringify(enCours, null, 2)] : [])].join("\n");
 };
 
-const jouer = (racine, cmd, id) => {
+export const jouer = (racine, cmd, id) => {
   const journal = join(mkdtempSync(join(tmpdir(), "juge-")), `${id}.log`);
   const sortie = openSync(journal, "w");
   try {
@@ -398,7 +490,13 @@ const parCas = (tasklist, ids, racine, traiter) => {
 const avantDu = (lot, racine, tasklist) =>
   Object.fromEntries((lot.fichiers ?? []).map((fichier) => [fichier, estUnFichier(join(racine, fichier)) ? ranger(tasklist, readFileSync(join(racine, fichier))) : null]));
 
+const dejaGele = (vu) => Object.values(vu.cas ?? {}).some(({ gel }) => gel);
+
 const geler = (tasklist, ids, racine) => {
+  const ouvert = ouvrir(tasklist, racine);
+  const premier = ouvert.lot !== undefined && !dejaGele(ouvert.vu);
+  const griefs = premier ? griefsDesDirections(ouvert.lot, racine) : [];
+  if (griefs.length > 0) return { sortie: ["nothing frozen:", ...griefs].join("\n"), code: 1 };
   const { liste, lot, etat, vu, lignes, code } = parCas(tasklist, ids, racine, (liste, lot, cas, vu) => {
     if (vu.cas[cas.id]?.gel) return { ligne: `${cas.id} already frozen: a test touched since goes through --regel ${cas.id}`, code: 0 };
     const cmd = commandeDu(liste, cas);
@@ -417,6 +515,7 @@ const geler = (tasklist, ids, racine) => {
   if (lot === undefined) return { sortie: lignes.join("\n"), code };
   const base = vu.base === undefined ? headDe(racine) : undefined;
   if (base !== undefined) vu.base = base;
+  if (premier) Object.assign(vu, { finition: true, ...(ecransNommes(lot).length > 0 ? { ecran: genreDEcran(lot) } : {}) });
   ecrire(tasklist, liste, etat);
   return { sortie: [...(base ? [`base ${base}: the audit measures from it`] : []), ...lignes].join("\n"), code };
 };
@@ -436,16 +535,24 @@ const verdir = (tasklist, ids, racine) => {
     const passage = jouer(racine, cmd, cas.id);
     if (passage.exit === null) return retombe(`${cas.id}: ${cmd} cut by ${passage.coupure} (log ${passage.journal})`, 2);
     if (passage.exit !== 0) return retombe(`${cas.id} still red: ${cmd} → EXIT=${passage.exit} (log ${passage.journal})`, 1);
-    vuDuCas.vert = { journal: passage.journal };
+    vuDuCas.vert = { journal: passage.journal, empreinte: empreinteDuLot(lot, racine) };
     cas.etat = "vert";
     const auGel = `EXIT=${vuDuCas.gel.exit}${vuDuCas.gel.cause ? `, ${ROUGES[vuDuCas.gel.cause]}` : ""}`;
     return { ligne: `${cas.id} green: ${cmd} → EXIT=0 (log ${passage.journal}); at the freeze ${auGel}`, code: 0 };
   });
   if (lot === undefined) return { sortie: lignes.join("\n"), code };
-  if ((lot.cas ?? []).every((cas) => vu.cas[cas.id]?.vert)) vu.vert = { empreinte: empreinteDuLot(lot, racine) };
+  const empreinte = empreinteDuLot(lot, racine);
+  if ((lot.cas ?? []).every((cas) => vu.cas[cas.id]?.vert?.empreinte === empreinte)) vu.vert = { empreinte };
   else delete vu.vert;
+  delete vu.architecture;
   ecrire(tasklist, liste, etat);
-  return { sortie: lignes.join("\n"), code };
+  const architecture = commandeDArchitecture(racine);
+  if (vu.vert === undefined || architecture === "") return { sortie: lignes.join("\n"), code };
+  const passage = jouer(racine, architecture, "architecture");
+  vu.architecture = { cmd: architecture, empreinte: vu.vert.empreinte, ...passage };
+  ecrire(tasklist, liste, etat);
+  const grief = griefDArchitecture(architecture, passage);
+  return { sortie: [...lignes, grief ?? `architecture: ${architecture} → EXIT=0 (log ${passage.journal})`].join("\n"), code: Math.max(code, grief === null ? 0 : passage.exit === null ? 2 : 1) };
 };
 
 const contenuActuel = (racine, fichier) => (estUnFichier(join(racine, fichier)) ? readFileSync(join(racine, fichier)) : null);
@@ -522,11 +629,12 @@ const enregistrerLeBreaker = (tasklist, [verdict, arbitrage], racine) => {
   if (lot === undefined) return { sortie: TOUT_EST_CLOS, code: 2 };
   const empreinte = empreinteDuLot(lot, racine);
   const passes = vu.breaker?.passes ?? 0;
+  if (vu.grille) vu.grille.tours = 0;
   if (verdict === "COUNTEREXAMPLE") {
     vu.breaker = { status: verdict, passes: passes + 1, empreinte };
     ecrire(tasklist, liste, etat);
     const auPlafond = passes + 1 >= PLAFOND_DU_LOT ? `; at this cap, the class of the remaining counterexamples goes to the human, whose answer is recorded with --breaker ARBITRAGE "<human, date: «answer»>"` : "";
-    return { sortie: `breaker pass ${passes + 1} in COUNTEREXAMPLE: each counterexample becomes a case (--gel, the code, --vert), then the breaker on the delta${auPlafond}`, code: 0 };
+    return { sortie: `breaker pass ${passes + 1} in COUNTEREXAMPLE: each counterexample becomes a case (--gel, the code, --vert), then the same breaker on the delta${auPlafond}`, code: 0 };
   }
   if (vu.vert?.empreinte !== empreinte) return { sortie: "the breaker's verdict holds for a state the judge saw all green: --vert on this state first", code: 1 };
   if (verdict === "ARBITRAGE") {
@@ -537,6 +645,23 @@ const enregistrerLeBreaker = (tasklist, [verdict, arbitrage], racine) => {
   } else vu.breaker = { status: verdict, passes, empreinte };
   ecrire(tasklist, liste, etat);
   return { sortie: `breaker ${verdict} recorded on the batch as it stands (${empreinte})`, code: 0 };
+};
+
+const scellerLaGrille = (tasklist, _reste, racine) => {
+  const { liste, etat, lot, vu } = ouvrir(tasklist, racine);
+  if (lot === undefined) return { sortie: TOUT_EST_CLOS, code: 2 };
+  if (!dejaGele(vu)) return { sortie: `${lot.lot}: nothing to seal before the code: --gel first`, code: 1 };
+  if (!vu.finition || ecransLivres(lot, racine).length === 0) return { sortie: `${lot.lot}: no grid to seal, the lot changes no screen or was frozen before the grid`, code: 1 };
+  const empreinte = empreinteDeLaFinition(lot, racine);
+  const tours = vu.grille?.tours ?? 0;
+  if (vu.grille?.empreinte === empreinte) return { sortie: `grid already sealed on this state (round ${tours})`, code: 0 };
+  const griefs = [...griefsDesCaptures(lot, racine, FORMATS), ...griefsDesPoints(lot)];
+  if (griefs.length > 0) return { sortie: ["nothing sealed:", ...griefs].join("\n"), code: 1 };
+  if (tours >= TOURS_ENTRE_DEUX_VERDICTS)
+    return { sortie: `nothing sealed: ${TOURS_ENTRE_DEUX_VERDICTS} rounds already since the breaker's last verdict; restore the sealed screen, or dispatch the breaker, whose verdict reopens two rounds`, code: 1 };
+  vu.grille = { empreinte, tours: tours + 1 };
+  ecrire(tasklist, liste, etat);
+  return { sortie: `grid sealed on the screen as it stands (${empreinte}), round ${tours + 1} of ${TOURS_ENTRE_DEUX_VERDICTS}`, code: 0 };
 };
 
 const replier = (texte, largeur) => {
@@ -578,6 +703,7 @@ const committer = (tasklist, racine) => {
   }
   ecrire(tasklist, liste, etat);
   const enAttente = [...enAttenteDe(suivi, etat), ...(lot === undefined ? [] : [lot])];
+  const suivant = lot === undefined ? undefined : liste.lots[liste.lots.indexOf(lot) + 1];
   if (enAttente.length === 0) return { sortie: "every lot is closed and git has seen its commit: nothing left to commit", code: 0 };
   const [entete, ...corps] = messageDe(liste, enAttente);
   const message = join(dossierDuJuge(tasklist), "message.txt");
@@ -599,6 +725,7 @@ const committer = (tasklist, racine) => {
       `git commit -F ${message} -- ${chemins.join(" ")}`,
       ...(dehors.length > 0 ? [`left out, changed outside the batch: ${dehors.join(", ")}`] : []),
       ...(portes.length > 0 ? [`carried changes made before the first freeze (a neighbour's?), name them in the message: ${portes.join(", ")}`] : []),
+      ...(suivant === undefined ? [] : [`next lot: ${suivant.lot}, with a new breaker`]),
     ].join("\n"),
     code: 0,
   };
@@ -614,6 +741,7 @@ const ACTIONS = {
   "--vert": verdir,
   "--regel": regeler,
   "--breaker": enregistrerLeBreaker,
+  "--grille": scellerLaGrille,
   "--commit": (tasklist, _reste, racine) => committer(tasklist, racine),
   "--prochaine": (tasklist, _reste, racine) => ({ sortie: prochaineDe(tasklist, racine), code: 0 }),
 };
