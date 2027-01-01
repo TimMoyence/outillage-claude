@@ -7,7 +7,7 @@ description: Set up counterproof in a repository, or check that its setup still 
 
 `PROFIL` means `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" node ${CLAUDE_PLUGIN_ROOT}/skills/init/scripts/profil.mjs <repository root>`.
 
-With `--verifier`, run `PROFIL --verifier` and stop there: `DERIVE=0` means the profile still matches the repository; otherwise fix each listed line in `.claude/counterproof.json` or `.claude/livrer.md`, then run it again until `DERIVE=0`.
+With `--verifier`, run `PROFIL --verifier` and stop there: `DERIVE=0` means the profile still matches the repository; otherwise fix each line listed with a dash in `.claude/counterproof.json` or `.claude/livrer.md`, then run it again until `DERIVE=0`. An `architecture:` line without a dash is not a drift: tell the human what the repository lacks.
 
 ## 1. Detect
 
@@ -17,6 +17,7 @@ Run `PROFIL`. It prints the proposed `{ "profil": … }`: the versioned profile 
 |---|---|
 | `cible` | The targeted commands, with `<fichiers>` or `<paquet>` placeholders, quoted in every refusal of a full suite. |
 | `typecheck` | The typecheck through the repository's own scripts and tsconfig. |
+| `architecture` | The command that refuses a forbidden import, runnable as is, without backticks or placeholders: `livrer`'s judge plays it once per lot, when every case is green. |
 | `scriptsCibles` | `test*`, `lint*` or `e2e*` scripts that stay allowed outside a commit because they are targeted or long passages. |
 | `docker` | `{ prefixe, compose }`: the only containers and images the guard lets you touch, and the compose commands to use. |
 | `migrations` | `{ dossier, scripts }`: scripts that count migrations from the git index. |
@@ -30,7 +31,14 @@ Leave out a field the repository has no use for. A product question (who shares 
 
 ## 2. Prove
 
-Run every command of `cible` and `typecheck` once on one real file of the repository, in the foreground. A command that fails for a reason other than a red test is corrected before it is written down.
+Run every command of `cible` and `typecheck` once on one real file of the repository, and `architecture` as is, in the foreground. A command that fails for a reason other than a red test is corrected before it is written down.
+
+When detection finds no `architecture` in a JavaScript or TypeScript repository, propose import rules through `AskUserQuestion`, as adding them installs `dependency-cruiser`:
+
+- three to five rules, each read in the repository's own structure and named after what it protects: no import cycle, the domain never imports the framework or the database, a feature never imports another feature's inside, the front end never imports the back end;
+- if accepted, `dependency-cruiser` as a dev dependency, the rules at severity `error` in `.dependency-cruiser.cjs`, and a script `architecture` that runs `depcruise` on the source folders;
+- violations that already exist go in the baseline (`depcruise-baseline`, then `--ignore-known`): the count is told to the human, and no new one passes;
+- each rule is seen red once on a forbidden import, removed afterwards.
 
 ## 3. Write
 

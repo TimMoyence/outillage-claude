@@ -5,7 +5,7 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, stat
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { depotDe } from "../../../hooks/depots.mjs";
+import { depotDe, profilVersionne } from "../../../hooks/depots.mjs";
 import { lanceDirectement } from "../../../hooks/lancement.mjs";
 
 const AUDIT = ["shortstat", "duplications", "jumelles", "familles", "orphelins"];
@@ -196,6 +196,22 @@ export const griefsDesCaptures = (lot, racine) => {
   ];
 };
 
+const commandeDArchitecture = (racine) =>
+  String(profilVersionne(racine).architecture ?? "")
+    .trim()
+    .replace(/^`(.*)`$/, "$1")
+    .trim();
+
+const griefDArchitecture = (cmd, { exit, coupure, journal }) =>
+  exit === 0 ? null : exit === null ? `architecture: ${cmd} cut by ${coupure} (log ${journal})` : `architecture: ${cmd} → EXIT=${exit} (log ${journal})`;
+
+const griefsDArchitecture = (racine, vu, empreinte) => {
+  const cmd = commandeDArchitecture(racine);
+  if (cmd === "") return [];
+  if (vu.architecture?.cmd !== cmd || vu.architecture.empreinte !== empreinte) return [`architecture: ${cmd} not played on this state: --vert`];
+  return [griefDArchitecture(cmd, vu.architecture)].filter(Boolean);
+};
+
 const griefsDeLaFin = (lot, racine, vu) => {
   const manquants = AUDIT.filter((champ) => !lot.audit?.[champ]);
   const empreinte = empreinteDuLot(lot, racine);
@@ -203,6 +219,7 @@ const griefsDeLaFin = (lot, racine, vu) => {
     ...(manquants.length === 0 ? [] : [`incomplete audit: ${manquants.join(", ")}`]),
     ...griefsDesCaptures(lot, racine),
     ...(vu.vert?.empreinte === empreinte ? [] : ["the batch moved since the judge saw every case green: --vert"]),
+    ...griefsDArchitecture(racine, vu, empreinte),
     ...(!critiqueClose(vu.breaker, PLAFOND_DU_LOT)
       ? ["breaker without CLEAR on the final state, nor the human's arbitration"]
       : vu.breaker.empreinte === empreinte
@@ -436,16 +453,24 @@ const verdir = (tasklist, ids, racine) => {
     const passage = jouer(racine, cmd, cas.id);
     if (passage.exit === null) return retombe(`${cas.id}: ${cmd} cut by ${passage.coupure} (log ${passage.journal})`, 2);
     if (passage.exit !== 0) return retombe(`${cas.id} still red: ${cmd} → EXIT=${passage.exit} (log ${passage.journal})`, 1);
-    vuDuCas.vert = { journal: passage.journal };
+    vuDuCas.vert = { journal: passage.journal, empreinte: empreinteDuLot(lot, racine) };
     cas.etat = "vert";
     const auGel = `EXIT=${vuDuCas.gel.exit}${vuDuCas.gel.cause ? `, ${ROUGES[vuDuCas.gel.cause]}` : ""}`;
     return { ligne: `${cas.id} green: ${cmd} → EXIT=0 (log ${passage.journal}); at the freeze ${auGel}`, code: 0 };
   });
   if (lot === undefined) return { sortie: lignes.join("\n"), code };
-  if ((lot.cas ?? []).every((cas) => vu.cas[cas.id]?.vert)) vu.vert = { empreinte: empreinteDuLot(lot, racine) };
+  const empreinte = empreinteDuLot(lot, racine);
+  if ((lot.cas ?? []).every((cas) => vu.cas[cas.id]?.vert?.empreinte === empreinte)) vu.vert = { empreinte };
   else delete vu.vert;
+  delete vu.architecture;
   ecrire(tasklist, liste, etat);
-  return { sortie: lignes.join("\n"), code };
+  const architecture = commandeDArchitecture(racine);
+  if (vu.vert === undefined || architecture === "") return { sortie: lignes.join("\n"), code };
+  const passage = jouer(racine, architecture, "architecture");
+  vu.architecture = { cmd: architecture, empreinte: vu.vert.empreinte, ...passage };
+  ecrire(tasklist, liste, etat);
+  const grief = griefDArchitecture(architecture, passage);
+  return { sortie: [...lignes, grief ?? `architecture: ${architecture} → EXIT=0 (log ${passage.journal})`].join("\n"), code: Math.max(code, grief === null ? 0 : passage.exit === null ? 2 : 1) };
 };
 
 const contenuActuel = (racine, fichier) => (estUnFichier(join(racine, fichier)) ? readFileSync(join(racine, fichier)) : null);

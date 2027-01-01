@@ -8,6 +8,7 @@ Once per lot, when `ETAT --vert` has seen every case of the open lot green, and 
 - A batch that changes a screen: its journey played in the browser on the batch's code, at 375 and 1,280 px, each state the contract names captured and looked at before the report (overlap, cut text, element out of the frame, empty area, contrast); each defect seen becomes a case. A green test does not say a screen reads well. The captures' paths go in the lot, next to `audit`: `"captures": { "telephone": ["<375 px>.png"], "ordinateur": ["<1,280 px>.png"] }`, saved in the scratchpad. The judge refuses the lot without both, or with a capture older than the last edit of its screens.
 - Lint and typecheck of every file of the batch, tests included, with the repository's commands: the pre-commit replays them, and a fix after the breaker's verdict reruns the breaker.
 - `git status --short` checked against `fichiers`, `specs` and the cases' tests: each modified file is listed, each listed file is touched or the case says why.
+- When the profile carries `architecture`, `ETAT --vert` plays it once every case is green, and the judge refuses the lot on its red: the import moves to where the rule allows it; the rule or its baseline never moves to let it pass.
 - One `impact` on each modified exported symbol, compared with the map.
 - A red that blames an untouched file first blames the workstation (`dist`, database, a neighbour's contract: `git log -1 -- <file>`), then it gets fixed.
 
