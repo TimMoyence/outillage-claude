@@ -146,8 +146,12 @@ export const refusDeLaReponse = (message, humain = HUMAIN_PAR_DEFAUT, { enFond =
 
 const griefsDesTasklists = (chemins, racine) =>
   chemins.flatMap((chemin) => {
-    const liste = tasklistDe(chemin);
-    return griefsDuLivrable(liste, racineDe(liste, chemin, racine), chemin);
+    try {
+      const liste = tasklistDe(chemin);
+      return griefsDuLivrable(liste, racineDe(liste, chemin, racine), chemin);
+    } catch (panne) {
+      return [`${chemin}: the judge cannot read it (${panne.message}): fix the field it stumbles on, then run ETAT on it`];
+    }
   });
 
 export const refusDuLivre = (message, racine, transcription) => {

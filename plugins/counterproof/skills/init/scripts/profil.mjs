@@ -26,7 +26,7 @@ const json = (texte) => {
 const fichiersDe = (racine, ...motifs) =>
   (spawnSync("git", ["-C", racine, "ls-files", "--cached", "--others", "--exclude-standard", "--", ...motifs], { encoding: "utf8" }).stdout ?? "").split("\n").filter(Boolean);
 
-const manifestes = (racine) =>
+export const manifestes = (racine) =>
   fichiersDe(racine, "*package.json")
     .filter((chemin) => basename(chemin) === "package.json")
     .map((chemin) => ({ chemin, ...json(lire(racine, chemin)) }));

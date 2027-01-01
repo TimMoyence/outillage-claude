@@ -162,6 +162,11 @@ const variablesAvant = (affectations, position) => {
   return variables;
 };
 
+const lecteurDesMots = (commande, masque) => {
+  const affectations = affectationsDe(commande, masque);
+  return ({ debut, masque: couvert }) => developpe(commande.slice(debut, debut + couvert.length), variablesAvant(affectations, debut));
+};
+
 const ignoreeParGit = (chemin, racine) =>
   !relative(racine, chemin).startsWith("..") && spawnSync("git", ["-C", racine, "check-ignore", "-q", chemin], { stdio: "ignore" }).status === 0;
 
@@ -1088,10 +1093,13 @@ const poussee = (_segment, commande, contexte) => {
 const verificationParMake = ({ nom, valeurs }) =>
   nom === "make" && valeurs.some((cible) => /^(?:verifier|test|check|e2e|parcours)(?:[-:]|$)/.test(cible)) && !valeurs.some((mot) => mot.includes("="));
 
-const suiteSansVerrou = (_segment, commande, { verrouDesSuites, profil, etatDuPush, cwd }) => {
+const MESURE_DES_SUITES = /^(?:\S*\/)?node\s(?:-(?!-check\s|c\s)\S*\s)*\S*init\/scripts\/vitesse\.mjs(?=\s|$)(?!\s--accelerations$)/;
+const mesureDesSuites = ({ tete, args }, lire) => tete !== undefined && MESURE_DES_SUITES.test([tete, ...args].map(lire).join(" "));
+
+const suiteSansVerrou = (_segment, commande, { verrouDesSuites, profil, etatDuPush, cwd, lire }) => {
   if (verrouDesSuites === null || commande.verrou === verrouDesSuites) return null;
   const parLeGestionnaire = testDuGestionnaire(commande) && commande.valeurs.length <= 2 && !profil.scriptsCibles.includes(commande.valeurs[1]);
-  const lourde = estUneSuite(commande, profil.scriptsCibles) || parLeGestionnaire || verificationParMake(commande) || (lireGit(commande)?.verbe === "push" && etatDuPush(cwd).prePush);
+  const lourde = estUneSuite(commande, profil.scriptsCibles) || parLeGestionnaire || verificationParMake(commande) || mesureDesSuites(commande, lire) || (lireGit(commande)?.verbe === "push" && etatDuPush(cwd).prePush);
   return lourde
     ? `one full suite at a time on this machine, whatever the project: prefix it with the lock, \`lockf -k ${verrouDesSuites} <suite, or git push when the pre-push plays it>\`. It waits for its turn; when the wait may exceed 600 s, run it in the background.`
     : null;
@@ -1284,10 +1292,9 @@ const OPTIONS_SURES = new Map([["python", OPTIONS_DE_PYTHON], ["python3", OPTION
 
 const lancementsDe = (commande, masque, segments, dossiers, heredocs) => {
   const ecrits = ecritsParCat(commande, segments, dossiers, heredocs, redirectionsDe(commande, masque));
-  const affectations = affectationsDe(commande, masque);
+  const lire = lecteurDesMots(commande, masque);
   const lances = segments.map(({ mots }, rang) => {
     const { tete, args } = lireCommande(mots);
-    const lire = (mot) => developpe(commande.slice(mot.debut, mot.debut + mot.masque.length), variablesAvant(affectations, mot.debut));
     const chemins = [...(tete === undefined ? [] : [tete]), ...args].map(lire);
     const reels = (chemin) => dossiers[rang].lieux.map((lieu) => deplacer(lieu, chemin)).map((fichier) => (fichier === null ? null : cheminReel(fichier)));
     return { rang, nom: nomNu(chemins[0] ?? ""), chemin: chemins[0] ?? "", args: chemins.slice(1), reels };
@@ -1425,6 +1432,7 @@ export const refusDuShell = (
     avantUnCommit: segmentsAvant(segments, "commit"),
     avantUnPush: segmentsAvant(segments, "push"),
     etatDuPush,
+    lire: lecteurDesMots(commande, lecture.masque),
   };
   for (const [rang, segment] of segments.entries()) {
     const lue = lireCommande(segment.mots);

@@ -60,7 +60,7 @@ The task list stays readable: the judge keeps its fingerprints and logs apart, i
 
 | Piece | Role |
 |---|---|
-| skill `init` | Detects the stack, proves the commands, writes the versioned profile, offers GitNexus, names the MCP servers and skills this repository's sessions never called. |
+| skill `init` | Detects the stack, proves the commands, writes the versioned profile, offers GitNexus, names the MCP servers and skills this repository's sessions never called, proposes import rules when it has none, times each command and proposes the accelerations its versions allow. |
 | skill `livrer` | The only path for writing product code: the whole request in one task list of lots in steps, every test red at its freeze, smallest code, breaker, measured audit, one commit per lot, push of the working branch, short report. |
 | skill `design` | Before a new or redesigned screen: two or three opposed visual directions shown as images, on the project's design system and real content, and the human's choice recorded for the judge. |
 | skill `cartographier` | A JSON map of every end-to-end journey, role × screen × move, allowed or refused. Breakers look for the forgotten cases, `couverture.mjs` judges coverage, and the gaps become one `livrer` task list, one lot per journey. |

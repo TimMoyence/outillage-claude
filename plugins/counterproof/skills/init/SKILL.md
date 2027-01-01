@@ -18,6 +18,7 @@ Run `PROFIL`. It prints the proposed `{ "profil": … }`: the versioned profile 
 | `cible` | The targeted commands, with `<fichiers>` or `<paquet>` placeholders, quoted in every refusal of a full suite. |
 | `typecheck` | The typecheck through the repository's own scripts and tsconfig. |
 | `architecture` | The command that refuses a forbidden import, runnable as is, without backticks or placeholders: `livrer`'s judge plays it once per lot, when every case is green. |
+| `durees` | `[{ commande, secondes }]`: the last duration of each command, measured by `vitesse.mjs` on the machine that ran it; the next measure of the same command shows before and after. |
 | `scriptsCibles` | `test*`, `lint*` or `e2e*` scripts that stay allowed outside a commit because they are targeted or long passages. |
 | `docker` | `{ prefixe, compose }`: the only containers and images the guard lets you touch, and the compose commands to use. |
 | `migrations` | `{ dossier, scripts }`: scripts that count migrations from the git index. |
@@ -39,6 +40,12 @@ When detection finds no `architecture` in a JavaScript or TypeScript repository,
 - if accepted, `dependency-cruiser` as a dev dependency, the rules at severity `error` in `.dependency-cruiser.cjs`, and a script `architecture` that runs `depcruise` on the source folders;
 - violations that already exist go in the baseline (`depcruise-baseline`, then `--ignore-known`): the count is told to the human, and no new one passes;
 - each rule is seen red once on a forbidden import, removed afterwards.
+
+Then time the loop. Every command of `cible` with its files, `typecheck`, `architecture`, the build and the full suite, one after the other, under the machine's lock where `lockf` exists:
+
+`lockf -k /tmp/counterproof.suites.lock node ${CLAUDE_PLUGIN_ROOT}/skills/init/scripts/vitesse.mjs "<command>" "<command>"`
+
+It prints one line per command as soon as it ends (`secondes`, `exit`, and `avant` when the profile already carries its duration), then `durees`, to merge into the profile's `durees` by `commande`: a command this run did not play, or that ended red, keeps its line. Beyond 600 s in all, run it in the background. Then `vitesse.mjs --accelerations` prints what the repository's versions allow, each with its risk and its source: show them next to the slowest commands through `AskUserQuestion`, apply only what the human accepts, and measure again. An acceleration that turns a green command red is withdrawn.
 
 ## 3. Write
 
@@ -68,4 +75,4 @@ A few sessions prove little: say so under ten.
 
 ## 6. Report
 
-The files written, the unused servers and skills, the output of each proven command with its exit code, `DERIVE=0`, and the GitNexus index status. Nothing is committed unless the human asks.
+The files written, the unused servers and skills, the output of each proven command with its exit code and its duration, `DERIVE=0`, and the GitNexus index status. Nothing is committed unless the human asks.

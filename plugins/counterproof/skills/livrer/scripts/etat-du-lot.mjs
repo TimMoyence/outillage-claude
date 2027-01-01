@@ -190,10 +190,11 @@ export const griefsDesCaptures = (lot, racine, formats = FORMATS_D_AVANT_LA_GRIL
   const dernier = ecrans.toSorted((a, b) => dateDe(a) - dateDe(b)).at(-1);
   const captures = capturesDe(lot, formats);
   const lisibles = captures.filter(({ image }) => estUneImageDuLot(racine, image));
+  const contenus = new Map(formats === FORMATS ? lisibles.map(({ image }) => [image, contenuDeLImage(racine, image)]) : []);
   const absents = formats.filter((format) => !captures.some((capture) => capture.format === format));
   const memeCapture =
     formats === FORMATS
-      ? (a, b) => a.format !== b.format && contenuDeLImage(racine, a.image) === contenuDeLImage(racine, b.image)
+      ? (a, b) => a.format !== b.format && contenus.get(a.image) === contenus.get(b.image)
       : (a, b) => resolve(racine, a.image) === resolve(racine, b.image);
   const partagees = lisibles.filter((capture, rang) => lisibles.slice(0, rang).some((autre) => memeCapture(autre, capture)));
   return [
@@ -413,7 +414,7 @@ export const prochaineDe = (tasklist, racine = racineParDefaut(tasklist)) => {
   return [phase, ...suivi.lots.map((lot, rang) => ligneDuLot(lot, rang, etat, suivi)), ...(enCours ? [JSON.stringify(enCours, null, 2)] : [])].join("\n");
 };
 
-const jouer = (racine, cmd, id) => {
+export const jouer = (racine, cmd, id) => {
   const journal = join(mkdtempSync(join(tmpdir(), "juge-")), `${id}.log`);
   const sortie = openSync(journal, "w");
   try {
