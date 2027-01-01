@@ -6,12 +6,12 @@ import { lanceDirectement } from "./lancement.mjs";
 const BREAKER = /(^|:)breaker$/;
 const OUTILS_QUI_ECRIVENT = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
-export const refusDuBreaker = (agent, outil, entree) => {
+export const refusDuBreaker = (agent, outil, entree, cwd) => {
   if (!BREAKER.test(agent ?? "")) return null;
   if (OUTILS_QUI_ECRIVENT.has(outil))
     return "the breaker writes nothing: a counterexample is reported (file, case, expected) and the session that dispatched it writes it.";
   if (outil !== "Bash") return null;
-  const ecriture = ecritureDuShell(String(entree.command ?? ""));
+  const ecriture = ecritureDuShell(String(entree.command ?? ""), cwd);
   return ecriture === null
     ? null
     : `the breaker is read-only: Bash serves to read and to run a targeted test, never to write (${ecriture}). ` +
@@ -21,7 +21,7 @@ export const refusDuBreaker = (agent, outil, entree) => {
 function juger() {
   try {
     const entree = JSON.parse(readFileSync(0, "utf8"));
-    const refus = refusDuBreaker(entree.agent_type, entree.tool_name, entree.tool_input ?? {});
+    const refus = refusDuBreaker(entree.agent_type, entree.tool_name, entree.tool_input ?? {}, entree.cwd);
     if (refus === null) return;
     process.stderr.write(`[garde-du-breaker] refused: ${refus}\n`);
     process.exitCode = 2;

@@ -48,6 +48,16 @@ GitNexus gives the code graph that `livrer` searches by meaning. It is optional 
 
 The judges `formes.mjs` and `sans-lecteur.mjs` need the MIT parsers: `npm install -g tree-sitter tree-sitter-typescript tree-sitter-javascript tree-sitter-python tree-sitter-php`, unless GitNexus already brings them.
 
-## 5. Report
+## 5. Unused servers and skills
 
-The files written, the output of each proven command with its exit code, `DERIVE=0`, and the GitNexus index status. Nothing is committed unless the human asks.
+`node ${CLAUDE_PLUGIN_ROOT}/skills/init/scripts/usage.mjs <repository root>` names the MCP servers and skill groups announced in this repository's sessions and never called there: each one weighs on every call. Show the human the list with the number of sessions, and how to cut what they do not need here; never cut it yourself, and never in the user's global settings:
+
+- a server, a claude.ai connector or a plugin's server: `/mcp`, disabled for this project on this machine;
+- a personal skill: `"skillOverrides": { "<name>": "off" }` in `.claude/settings.local.json`;
+- a plugin's skills: `/plugin`.
+
+A few sessions prove little: say so under ten.
+
+## 6. Report
+
+The files written, the unused servers and skills, the output of each proven command with its exit code, `DERIVE=0`, and the GitNexus index status. Nothing is committed unless the human asks.

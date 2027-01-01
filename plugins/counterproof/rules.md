@@ -18,8 +18,8 @@ The shell forms the guards refuse most often, and the one that passes:
 - verdict: `<command> > "$LOG" 2>&1; echo "EXIT=$?"`, then `grep` on the log, never a verdict read behind a pipe; any test, build, lint or install output goes to the log the same way, and only its `grep` or `tail` comes back.
 - several names to find: their graph calls in the same response, then one `git grep -n -w -e A -e B` for what the graph does not see, never one search per name.
 - a file over 300 lines: `grep -n` locates, then Read with `offset` and `limit`; a whole file is read only when the whole of it is changed.
-- heredoc or `sed -i` that writes a file: Write or Edit; a python or node script that only reads may go through a quoted heredoc (`<<'E'`), any other is written with Write, then run.
+- heredoc or `sed -i` that writes a file: Write or Edit; a throwaway script is written and run in one call, `cat > <scratchpad>/x.py <<'E'` then `python3 <scratchpad>/x.py`, with no other interpreter in that call; a shell script written in one call runs in the next.
 - `git add -A`, `git add .`, `git commit -a`: name the files, `git add <new files>` then `git commit -F <msg> -- <paths>`.
 - full suite: once, before the push — the pre-push hook plays it, otherwise chained in front of the push; while working, the targeted tests. One at a time on the machine: `lockf -k /tmp/counterproof.suites.lock <suite, or git push when the pre-push plays it>` waits for its turn (where `lockf` exists).
 - `run_in_background`: only beyond 600 s (push, commit and its suite, browser e2e stack).
-- redirection: into the scratchpad, never into the repository nor /dev/null for a git write.
+- redirection: into the scratchpad, by its full path or after `cd <scratchpad>`, never into the repository nor /dev/null for a git write.

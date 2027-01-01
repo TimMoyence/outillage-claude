@@ -526,7 +526,7 @@ const enregistrerLeBreaker = (tasklist, [verdict, arbitrage], racine) => {
     vu.breaker = { status: verdict, passes: passes + 1, empreinte };
     ecrire(tasklist, liste, etat);
     const auPlafond = passes + 1 >= PLAFOND_DU_LOT ? `; at this cap, the class of the remaining counterexamples goes to the human, whose answer is recorded with --breaker ARBITRAGE "<human, date: «answer»>"` : "";
-    return { sortie: `breaker pass ${passes + 1} in COUNTEREXAMPLE: each counterexample becomes a case (--gel, the code, --vert), then the breaker on the delta${auPlafond}`, code: 0 };
+    return { sortie: `breaker pass ${passes + 1} in COUNTEREXAMPLE: each counterexample becomes a case (--gel, the code, --vert), then the same breaker on the delta${auPlafond}`, code: 0 };
   }
   if (vu.vert?.empreinte !== empreinte) return { sortie: "the breaker's verdict holds for a state the judge saw all green: --vert on this state first", code: 1 };
   if (verdict === "ARBITRAGE") {
@@ -578,6 +578,7 @@ const committer = (tasklist, racine) => {
   }
   ecrire(tasklist, liste, etat);
   const enAttente = [...enAttenteDe(suivi, etat), ...(lot === undefined ? [] : [lot])];
+  const suivant = lot === undefined ? undefined : liste.lots[liste.lots.indexOf(lot) + 1];
   if (enAttente.length === 0) return { sortie: "every lot is closed and git has seen its commit: nothing left to commit", code: 0 };
   const [entete, ...corps] = messageDe(liste, enAttente);
   const message = join(dossierDuJuge(tasklist), "message.txt");
@@ -599,6 +600,7 @@ const committer = (tasklist, racine) => {
       `git commit -F ${message} -- ${chemins.join(" ")}`,
       ...(dehors.length > 0 ? [`left out, changed outside the batch: ${dehors.join(", ")}`] : []),
       ...(portes.length > 0 ? [`carried changes made before the first freeze (a neighbour's?), name them in the message: ${portes.join(", ")}`] : []),
+      ...(suivant === undefined ? [] : [`next lot: ${suivant.lot}, with a new breaker`]),
     ].join("\n"),
     code: 0,
   };
