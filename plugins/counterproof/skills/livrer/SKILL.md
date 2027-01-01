@@ -6,7 +6,7 @@ argument-hint: "<product reference | bug: symptom | refactor: area>"
 
 # livrer
 
-You do the work yourself: contract, tests, code, evidence. The only agent you dispatch is `counterproof:breaker`, read-only: on the contract of a feature or a bug, then on each lot's diff once its cases are green. No breaker runs between cases. The counterproof rules of the session context and the repository's `CLAUDE.md` apply. **Read the repository's `.claude/livrer.md` before scoping**: targeted commands, full suite, inventories, task list folder; it overrides this skill. The human who decides is the one the session context names.
+You do the work yourself: contract, tests, code, evidence. The only agents you dispatch are read-only: `counterproof:breaker`, on the contract of a feature or a bug, then on each lot's diff once its cases are green; `counterproof:critique`, on the captures of a lot that changes a screen. No breaker runs between cases. The counterproof rules of the session context and the repository's `CLAUDE.md` apply. **Read the repository's `.claude/livrer.md` before scoping**: targeted commands, full suite, inventories, task list folder; it overrides this skill. The human who decides is the one the session context names.
 
 > The product decides. The test engraves, seen red before the code. The smallest code turns it green. The breaker contradicts.
 
@@ -29,6 +29,7 @@ The task list is the contract, readable by a human: an objective, an end criteri
 | `ETAT <task list> --vert [ids]` | after the code, replays each frozen case: green only if neither its test nor its command moved since the freeze |
 | `ETAT <task list> --regel <id>` | a test touched after its freeze (lint, type, a neighbour, a wrong expected value): replays it on the production as it was before the code, puts the code back, refreezes only on the expected result |
 | `ETAT <task list> --breaker CLEAR\|COUNTEREXAMPLE\|ARBITRAGE "<quote>"` | records the breaker's verdict on the open lot as it stands; the judge computes the fingerprint itself |
+| `ETAT <task list> --grille` | on a lot that changes a screen: seals its captures and its finishing grid on the screen as it stands; two rounds at most between two verdicts of the breaker |
 | `ETAT <task list> --commit` | once the open lot is ready: closes it, which opens the next, writes the commit message (the lot's objective, then one line per case; every closed lot git has not seen committed goes in the same message) and prints the `git commit -F <message> -- <paths>` command, the new files to add, the files left out and the neighbour's changes the commit would carry |
 | `ETAT <task list> --prochaine` | the follow-up: phase of the open lot, one line per lot (closed and its commit, open with its green cases, to come), current case: read it this way after a resumption |
 
@@ -72,7 +73,7 @@ A short account, between developers: what the feature does now, where the code l
 - …
 
 Code: <+a −s> in production · <what was absorbed or deleted>
-Checked: `<suite>` <n> tests EXIT=0 · <journey replayed at 375 and 1,280 px, when a screen changes> · breaker <found nothing | what it found, closed by what>
+Checked: `<suite>` <n> tests EXIT=0 · <journey replayed at 320, 375 and 1,280 px, and the grid's remaining « non » with their reasons, when a screen changes> · breaker <found nothing | what it found, closed by what>
 Commit: <sha> · <pushed to <branch>, PR <url> | local, <n> ahead of upstream: why>
 Data: <what the batch changes outside the repository: migration, settings rewritten at startup>
 ```

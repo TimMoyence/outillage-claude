@@ -1,0 +1,14 @@
+[
+  {"point": "recouvrement", "question": "No element covers another, at any of the three widths."},
+  {"point": "texte-coupe", "question": "No text is cut, truncated without a way to read it, or broken in the middle of a word."},
+  {"point": "hors-cadre", "question": "Nothing leaves the frame: no horizontal scroll at 320 px."},
+  {"point": "zone-vide", "question": "No empty area that looks like something is missing."},
+  {"point": "contraste", "question": "Text reaches 4.5:1, large text and the outline of controls 3:1."},
+  {"point": "hierarchie", "question": "The eye finds one dominant action, and headings are no larger than their role asks."},
+  {"point": "alignement", "question": "Edges and baselines line up on the same grid from one block to the next."},
+  {"point": "espacement", "question": "Gaps come from the project's scale: what belongs together is closer than what does not."},
+  {"point": "typographie", "question": "One or two families, few sizes, lines of a readable length, figures aligned in columns."},
+  {"point": "etats", "question": "The empty, loading and error states exist, each with the move that leaves it."},
+  {"point": "cible-tactile", "question": "Each target is at least 24 px on the web and 44 pt on iOS, apart from its neighbours."},
+  {"point": "direction-tenue", "question": "The screen holds the chosen direction, or the style already in place for a correction, with the project's components and no generic cliché: cream with serif and terracotta, black with one acid accent, rows of identical rounded cards, small capitals above every title, decorative arrows."}
+]

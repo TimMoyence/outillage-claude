@@ -834,7 +834,7 @@ test("une option inconnue ou une task list sans le suffixe .tasklist.json est re
   const { racine, tasklist } = chantier();
   const inconnue = etat(racine, tasklist, "--empreinte");
   assert.equal(inconnue.status, 2);
-  assert.match(inconnue.stdout, /--empreinte: unknown option; ETAT <task list> \[--gel \[ids\]\|--vert \[ids\]\|--regel id\|--breaker CLEAR\|COUNTEREXAMPLE\|ARBITRAGE "<quote>"\|--commit\|--prochaine\]/);
+  assert.match(inconnue.stdout, /--empreinte: unknown option; ETAT <task list> \[--gel \[ids\]\|--vert \[ids\]\|--regel id\|--breaker CLEAR\|COUNTEREXAMPLE\|ARBITRAGE "<quote>"\|--grille\|--commit\|--prochaine\]/);
   const chemin = join(racine, "pause.json");
   writeFileSync(chemin, readFileSync(tasklist));
   for (const option of [[], ["--prochaine"], ["--gel"]]) {

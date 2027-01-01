@@ -48,6 +48,7 @@
 - **`exemples`**: `input → exact output` (the value, or the refusal with its whole sentence). **`contre_exemples`**: `input → what must never come out` — the wrong value the bug gave, the neighbouring case the rule must not swallow. A feature or a bug needs both; a `refactor` needs examples of what exists. Each one becomes an assertion of the case's test.
 - **`cmd`**: the targeted command of `.claude/livrer.md`, `{test}` standing for the case's test file; a case whose command differs carries its own `cmd`. **`fichiers`**: every production file the lot creates or modifies, listed before its first freeze. **`specs`**: the small specs of the public functions the lot creates.
 - `etat` is written by the judge, never by hand.
+- A lot whose `fichiers` name a screen carries `ecran` (`cadrage.md`), with `directions` and `choix` when it is `nouveau` or `refonte`; its `captures` and `grille` come in the final pass.
 - Each case can turn green on its own; otherwise the cut is wrong. A case that only crosses one technical layer is not a behaviour.
 - Two cases never freeze the same test file: the judge fingerprints the whole file. A case added after a counterexample goes into a test file of its own.
 - Removing a column or a table lives in the case that repairs all its readers.
